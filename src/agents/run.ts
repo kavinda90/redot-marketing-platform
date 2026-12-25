@@ -24,9 +24,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // NUL and lone surrogates: Postgres JSON rejects both.
 const UNSTORABLE = /[\0\p{Surrogate}]/gu;
 const MAX_ERROR_CHARS = 2000;
+// Prisma fails to write JSON nested much deeper than this.
+const MAX_DEPTH = 100;
 
 const badRequest = (message: string) => new AgentError('bad_request', message);
 const clean = (text: string) => text.replace(UNSTORABLE, '');
+
+/** Recurses no further than the limit, so any depth is safe to check. */
+const tooDeep = (value: unknown, levels = MAX_DEPTH): boolean =>
+  typeof value === 'object' && value !== null && (levels === 0 || Object.values(value).some((v) => tooDeep(v, levels - 1)));
 
 /** The value as JSON holds it, without the characters that cannot be stored. */
 function storable(value: unknown): { json: string; value: unknown } {
@@ -35,7 +41,7 @@ function storable(value: unknown): { json: string; value: unknown } {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
     return Object.fromEntries(Object.entries(v).map(([key, item]) => [clean(key), item]));
   });
-  if (json === undefined) throw badRequest('The input is not JSON');
+  if (json === undefined) throw new TypeError('Not JSON');
   return { json, value: JSON.parse(json) };
 }
 
@@ -75,7 +81,14 @@ async function prepare({ db, config = defaultConfig, promptDir = join(import.met
   const prompt = await readFile(join(promptDir, `${agent}.md`)).catch(() => undefined);
   if (!prompt?.toString('utf8').trim()) throw badRequest('The prompt file is missing or empty');
   const validate = compile(request.schema);
-  const input = storable(request.input);
+  let input: ReturnType<typeof storable>;
+  try {
+    input = storable(request.input);
+  } catch {
+    // Also a cycle, a BigInt, or nesting that overflows the stack.
+    throw badRequest('The input is not JSON');
+  }
+  if (tooDeep(input.value)) throw badRequest('The input is nested too deeply');
 
   const client = UUID.test(clientId)
     ? await db.clients.findUnique({ where: { id: clientId }, select: { id: true } })
@@ -172,6 +185,8 @@ function check(text: string, validate: ValidateFunction): { output: unknown } | 
   } catch (error) {
     return { problem: `The reply is not valid JSON: ${(error as Error).message}` };
   }
+  // Before validating: a recursive schema could overflow the stack.
+  if (tooDeep(output)) return { problem: `The reply is nested more than ${MAX_DEPTH} levels deep` };
   if (!validate(output)) {
     const errors = validate.errors?.map((e) => `data${e.instancePath} ${e.message}`).join(', ');
     return { problem: `The reply does not match the schema: ${errors}` };

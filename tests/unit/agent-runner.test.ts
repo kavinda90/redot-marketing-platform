@@ -67,6 +67,26 @@ describe('runAgent', () => {
     expect((await rows(clientId))[0]).toMatchObject({ status: 'done', input: null, output: null });
   });
 
+  const nest = (levels: number) => `${'{"a":'.repeat(levels)}1${'}'.repeat(levels)}`;
+
+  it('stores input and output nested to the limit', async () => {
+    const clientId = await newClient();
+    await go(clientId, fakeModel([reply(nest(100))]), JSON.parse(nest(100)));
+    expect((await rows(clientId))[0].status).toBe('done');
+  });
+
+  it.each([101, 20_000])('refuses input and replies nested %i levels, even with a recursive schema', async (levels) => {
+    const clientId = await newClient();
+    let deep: unknown = 1;
+    for (let i = 0; i < levels; i += 1) deep = { a: deep };
+    await expect(go(clientId, fakeModel([]), deep)).rejects.toMatchObject({ code: 'bad_request' });
+
+    const bad = reply(nest(levels), 10, 10);
+    const schema = { type: 'object', additionalProperties: { anyOf: [{ type: 'number' }, { $ref: '#' }] } };
+    await expect(go(clientId, fakeModel([bad, bad]), {}, 'writer', schema)).rejects.toMatchObject({ code: 'bad_output' });
+    expect((await rows(clientId)).map((r) => r.status)).toEqual(['failed', 'failed']);
+  });
+
   it('treats an unpaired surrogate like NUL', async () => {
     const clientId = await newClient();
     const bad = reply('"a\\ud800"');
