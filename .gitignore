@@ -8,3 +8,6 @@ coverage/
 secrets/
 .DS_Store
 .factory/
+src/generated/
+next-env.d.ts
+*.tsbuildinfo

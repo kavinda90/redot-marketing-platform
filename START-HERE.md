@@ -2,7 +2,7 @@
 
 Starter repo for the Redot marketing platform. You submit a client; strategist agents plan the campaigns; you approve; the platform publishes, sends and reports.
 
-There is no app code yet. What exists: the dev agents, a board to run them from, their guardrails, the database schema with its safety rules, the spec and a starting backlog.
+The app is a skeleton with one health page. Also here: the dev agents, a board to run them from, their guardrails, the database schema with its safety rules, the spec and a starting backlog.
 
 ## Set up (about 30 minutes)
 
@@ -13,9 +13,14 @@ There is no app code yet. What exists: the dev agents, a board to run them from,
    ```
 2. In GitHub, protect `main`: require a pull request with 0 required approvals, require the `check` job to pass, block force pushes, and allow no bypass. This stops anything reaching `main` without passing checks. GitHub may require a paid plan to protect branches in private repos.
 3. Install what the board uses: a current [Claude Code](https://code.claude.com/docs) and the [GitHub CLI](https://cli.github.com). Sign in to both (`claude`, then `gh auth login` and `gh auth setup-git`). Open `claude` once in this folder and accept the trust question.
-4. Check it works on your machine (needs Node 22+ and a throwaway Postgres 16 database):
+4. Set up the app (needs Node 22.12+, the `psql` client and a local Postgres 16 that is running):
    ```bash
-   createdb rmp_test
+   npm run setup
+   ```
+   This installs packages, creates the `rmp_dev` and `rmp_test` databases, migrates `rmp_dev` and writes the env file. Then run `npm run dev` and `npm run worker` in two terminals and open http://localhost:3000/health. For local use only until sign-in and database roles exist.
+
+   Check everything works. `check` wipes the database it is given, so use the test one:
+   ```bash
    DATABASE_URL=postgres://localhost/rmp_test npm run check
    ```
 5. Read `docs/spec.md` and `docs/policy.md`. Change anything you disagree with now, while it is cheap.
