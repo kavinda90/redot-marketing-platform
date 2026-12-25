@@ -33,6 +33,9 @@ try {
   await boss.send(HEARTBEAT_QUEUE);
   console.log('Worker started.');
 } catch (error) {
-  console.error('The worker could not start:', (error as Error).message);
-  process.exit(1);
+  // Stopping closes pg-boss under the calls above, so they fail. stop() does the exit then.
+  if (!stopping) {
+    console.error('The worker could not start:', (error as Error).message);
+    process.exit(1);
+  }
 }
