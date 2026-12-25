@@ -4,7 +4,9 @@ import type { NextConfig } from 'next';
 const root = import.meta.dirname;
 
 const config: NextConfig = {
-  agentRules: false, // Next must not write agent instructions into the repo
+  // Next must not write agent instructions into the repo.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   outputFileTracingRoot: root,
   turbopack: { root },
 };
