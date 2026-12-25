@@ -1,0 +1,13 @@
+{
+  "name": "redot-marketing-platform",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "board": "node factory/server.mjs",
+    "check": "npm run test:guard && npm run test:factory && npm run test:db",
+    "test:guard": "node --test tests/guard.test.mjs",
+    "test:factory": "node --test tests/factory.test.mjs",
+    "test:db": "sh db/test.sh"
+  }
+}

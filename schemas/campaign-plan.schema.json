@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Campaign plan",
+  "description": "Also check in code: channel budgets add up to the total, dates fall inside the campaign, channels are available in the brief, weekly items fit the approval capacity, and ads appear only if tracking was checked.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "starts_on", "ends_on", "target", "themes", "channels", "total_ads_cents", "calendar", "evidence", "risks", "stop_or_change_if"],
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "channel": { "enum": ["facebook", "instagram", "blog", "email", "meta_ads"] }
+  },
+  "properties": {
+    "summary": { "type": "string", "minLength": 1, "maxLength": 1200, "description": "Plain words, for a busy client" },
+    "starts_on": { "type": "string", "format": "date" },
+    "ends_on": { "type": "string", "format": "date" },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "low", "high", "reasoning", "confidence"],
+      "properties": {
+        "metric": { "$ref": "#/$defs/text" },
+        "low": { "type": "number" },
+        "high": { "type": "number" },
+        "reasoning": { "$ref": "#/$defs/text" },
+        "confidence": { "enum": ["low", "medium", "high"] }
+      }
+    },
+    "themes": {
+      "type": "array", "minItems": 1, "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "message", "audience", "why"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "message": { "$ref": "#/$defs/text" },
+          "audience": { "$ref": "#/$defs/text" },
+          "why": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "channels": {
+      "type": "array", "minItems": 1, "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["channel", "role", "ads_cents", "metric"],
+        "properties": {
+          "channel": { "$ref": "#/$defs/channel" },
+          "role": { "$ref": "#/$defs/text" },
+          "ads_cents": { "type": "integer", "minimum": 0 },
+          "metric": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "channels_left_out": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["channel", "why"],
+        "properties": { "channel": { "$ref": "#/$defs/channel" }, "why": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "total_ads_cents": { "type": "integer", "minimum": 0 },
+    "calendar": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["date", "channel", "theme", "format", "idea", "call_to_action"],
+        "properties": {
+          "date": { "type": "string", "format": "date" },
+          "channel": { "$ref": "#/$defs/channel" },
+          "theme": { "$ref": "#/$defs/text" },
+          "format": { "$ref": "#/$defs/text" },
+          "idea": { "$ref": "#/$defs/text" },
+          "call_to_action": { "$ref": "#/$defs/text" },
+          "needs_from_client": { "type": "string" }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "basis"],
+        "properties": {
+          "claim": { "$ref": "#/$defs/text" },
+          "basis": { "enum": ["client", "source", "assumption"] },
+          "url": { "type": "string", "pattern": "^https?://" }
+        },
+        "if": { "properties": { "basis": { "const": "source" } } },
+        "then": { "required": ["url"] }
+      }
+    },
+    "risks": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
+    "stop_or_change_if": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check_on", "condition", "then"],
+        "properties": {
+          "check_on": { "type": "string", "format": "date" },
+          "condition": { "$ref": "#/$defs/text" },
+          "then": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  }
+}

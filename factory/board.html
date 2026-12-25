@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev board</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f5f4, #131716); --card: light-dark(#fff, #1c2221); --ink: light-dark(#17211f, #e6ecea);
+  --soft: light-dark(#586662, #9aa8a4); --line: light-dark(#d9dfdd, #303937); --accent: light-dark(#0b6b5b, #55c2ab);
+  --on-accent: light-dark(#fff, #0c1a17); --ask: light-dark(#a8480b, #f0a062); --ask-bg: light-dark(#fdf1e6, #2e2219); --bad: light-dark(#a92626, #f08a8a);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 7px 13px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.plain { border: 0; background: none; padding: 2px 6px; color: var(--soft); font-size: 13px; }
+button.plain:hover { color: var(--ink); text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=text], input[type=number], textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
+textarea { min-height: 84px; resize: vertical; }
+a { color: var(--accent); }
+h1, h2, h3, p, ul, ol { margin: 0; }
+h1 { font-size: 17px; } h2 { font-size: 15px; } h3 { font-size: 15px; font-weight: 600; }
+.soft { color: var(--soft); } .small { font-size: 13px; }
+.id { font: 12px ui-monospace, monospace; color: var(--soft); white-space: nowrap; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+header { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line); padding: 11px 22px; }
+main { max-width: 1280px; margin: 0 auto; padding: 20px 22px 60px; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+section { margin-bottom: 26px; }
+section > .row { margin-bottom: 10px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.card + .card { margin-top: 10px; }
+.ask { border-color: var(--ask); }
+.ask .tag { color: var(--ask); font-weight: 600; font-size: 13px; }
+.why { background: var(--ask-bg); border-radius: 7px; padding: 8px 12px; margin: 10px 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 220px; overflow: auto; }
+.card ul, .card ol { padding-left: 20px; margin: 6px 0 10px; }
+.card .steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 14px 0; padding: 0; list-style: none; }
+.steps li { border-top: 4px solid var(--line); padding-top: 5px; font-size: 13px; color: var(--soft); }
+.steps li.past { border-color: var(--accent); }
+.steps li.now { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+.log { font: 12.5px/1.55 ui-monospace, monospace; background: var(--bg); border-radius: 7px; padding: 10px 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log b { color: var(--accent); font-weight: 600; }
+.list { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.item { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.item .name { border: 0; background: none; padding: 0; text-align: left; overflow-wrap: anywhere; }
+.item .name:hover { text-decoration: underline; }
+.empty { padding: 16px; color: var(--soft); }
+.error { background: var(--card); border: 1px solid var(--bad); color: var(--bad); border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+form label { display: block; margin-bottom: 10px; }
+form label > span { display: block; font-size: 13px; color: var(--soft); margin-bottom: 3px; }
+label.check { display: flex; gap: 8px; align-items: flex-start; }
+label.check input { margin-top: 4px; }
+dialog { width: min(820px, 94vw); max-height: 88vh; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; padding: 20px; }
+dialog::backdrop { background: #0008; }
+dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 ui-monospace, monospace; background: var(--bg); border-radius: 7px; padding: 12px; max-height: 320px; overflow: auto; }
+dialog h3 { margin: 16px 0 6px; }
+[hidden] { display: none !important; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } header { padding: 11px 16px; } #status { order: 9; flex-basis: 100%; } #spend { flex: 1; } .card .steps { grid-template-columns: repeat(4, 1fr); } }
+</style>
+</head>
+<body>
+<header class="row">
+  <h1>Dev board</h1>
+  <span id="status" class="soft grow" role="status"></span>
+  <span id="spend" class="small soft"></span>
+  <button id="settings-open">Settings</button>
+  <button id="stop" hidden>Stop now</button>
+  <button id="toggle" class="main"></button>
+</header>
+<main>
+  <div>
+    <div id="error" class="error" role="alert" hidden></div>
+    <section><div class="row"><h2>Needs you</h2></div><div id="asks"></div></section>
+    <section><div class="row"><h2>In progress</h2></div><div id="now"></div></section>
+    <section><div class="row"><h2 class="grow">Finished</h2></div><div id="done" class="list"></div></section>
+  </div>
+  <aside>
+    <section>
+      <div class="row"><h2>Request a feature</h2></div>
+      <form id="request" class="card">
+        <label><span>What do you want?</span><input type="text" id="title" maxlength="160" required placeholder="Preview an email on a phone"></label>
+        <label><span>Details (optional)</span><textarea id="details" placeholder="Who needs it, why, and how you'll know it works"></textarea></label>
+        <label class="check"><input type="checkbox" id="top"> Build this next</label>
+        <button class="main">Add to backlog</button>
+      </form>
+    </section>
+    <section>
+      <div class="row"><h2 class="grow">Backlog</h2><button id="ideas" class="plain">Ask the planner for ideas</button></div>
+      <div id="backlog" class="list"></div>
+    </section>
+  </aside>
+</main>
+<dialog id="detail"></dialog>
+<dialog id="settings">
+  <form id="settings-form" method="dialog">
+    <div class="row"><h2 class="grow">Settings</h2></div><br>
+    <label class="check"><input type="checkbox" id="autoMerge"> Merge low-risk work without asking, once all checks pass</label>
+    <label class="check"><input type="checkbox" id="autoIdeas"> Let the planner add ideas when the backlog runs low</label>
+    <label><span>Most to spend on one item (US$)</span><input type="number" id="itemBudget" min="1" step="1"></label>
+    <label><span>Most to spend in one day (US$)</span><input type="number" id="dailyBudget" min="1" step="1"></label>
+    <p class="small soft">Costs are Claude Code's own estimates. On a subscription they show usage, not a bill.</p><br>
+    <div class="row"><button class="main" value="save">Save</button><button value="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+// All text is added as text, never as HTML: much of it is written by agents.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
+  return node;
+}
+async function call(name, body = {}) {
+  try {
+    const response = await fetch(`/api/${name}`, { method: 'POST', headers: { 'x-board': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const result = await response.json();
+    if (!response.ok) { alertText = result.error; }
+    else alertText = '';
+    await refresh();
+    return response.ok ? result : null;
+  } catch { alertText = 'The board is not running. Start it with: npm run board'; render(); return null; }
+}
+const STEPS = [['plan', 'Plan'], ['tests', 'Write tests'], ['build', 'Build'], ['break', 'Try to break'], ['review', 'Review'], ['pr', 'Open PR'], ['merge', 'Merge']];
+const SOURCE = { you: 'You', planner: 'Planner', plan: 'Original plan' };
+const ASK = {
+  idea: { tag: 'Planner idea', yes: ['approve', 'Add to backlog'] },
+  checkpoint: { tag: 'Checkpoint', yes: ['approve', 'Yes, continue'] },
+  spec: { tag: 'Plan to approve', yes: ['approve', 'Approve plan'], change: 'Send back' },
+  merge: { tag: 'Ready to merge', yes: ['approve', 'Merge'], change: 'Send back' },
+  failed: { tag: 'Stuck', yes: ['retry', 'Try again'] },
+};
+const money = (value) => `$${value.toFixed(2)}`;
+const link = (url, label) => /^https:\/\//.test(url ?? '') ? el('a', { href: url, target: '_blank', rel: 'noopener', textContent: label }) : null;
+let state = null, alertText = '', openId = null, drawn = {};
+const notes = {};
+
+function askCard(item) {
+  const { type, reasons, id: decision } = item.decision;
+  const kind = ASK[type];
+  const note = el('textarea', { value: notes[decision] ?? '', placeholder: type === 'spec' && item.plan?.questions.length ? 'Answer the questions here' : 'Note (needed to send back)' });
+  note.setAttribute('aria-label', `Note for ${item.id}`);
+  note.style.minHeight = '62px';
+  note.oninput = () => { notes[decision] = note.value; };
+  const send = (answer) => async (event) => {
+    const buttons = event.target.parentElement.querySelectorAll('button');
+    buttons.forEach((button) => { button.disabled = true; });
+    if (!await call('decide', { id: item.id, decision, answer, note: note.value })) buttons.forEach((button) => { button.disabled = false; });
+  };
+  const list = (tag, entries) => el(tag, {}, ...entries.map((entry) => el('li', { textContent: entry })));
+  const body = [];
+  if (type === 'spec') {
+    body.push(el('p', { textContent: item.plan.goal }), el('p', { className: 'small soft', textContent: 'It is done when:' }), list('ol', item.plan.criteria));
+    if (item.plan.questions.length) body.push(el('p', { className: 'small soft', textContent: 'Questions for you:' }), list('ul', item.plan.questions));
+  } else if (type === 'merge') {
+    body.push(el('p', { textContent: item.summary ?? '' }));
+    if (item.lookClosely?.length) body.push(el('p', { className: 'small soft', textContent: 'Read these closely:' }), list('ul', item.lookClosely));
+    body.push(el('p', { className: 'small soft' }, `${item.change.files} files, ${item.change.lines} lines. GitHub checks: ${item.checks ?? 'waiting'}. `, link(item.pr, 'Open pull request')));
+  } else if (type !== 'failed') body.push(el('p', { textContent: item.details }));
+  return el('article', { className: 'card ask' },
+    el('div', { className: 'row' }, el('span', { className: 'tag', textContent: kind.tag }), el('span', { className: 'id', textContent: item.id }), el('span', { className: 'grow' }),
+      el('button', { className: 'plain', textContent: 'Details', onclick: () => openItem(item.id) })),
+    el('h3', { textContent: item.title }),
+    type !== 'checkpoint' && el('p', { className: 'why small', textContent: type === 'failed' ? reasons.join('\n') : `Asking because it ${reasons.map((reason) => reason.replace(/^it /, '')).join('; ')}.` }),
+    ...body, type !== 'checkpoint' && type !== 'idea' && note, el('br'),
+    el('div', { className: 'row' },
+      el('button', { className: 'main', textContent: kind.yes[1], onclick: send(kind.yes[0]) }),
+      kind.change && el('button', { textContent: kind.change, onclick: send('change') }),
+      type === 'failed' && el('button', { textContent: 'Start over', onclick: send('restart') }),
+      type !== 'checkpoint' && el('button', { textContent: 'Drop', onclick: (event) => { if (confirm(`Drop ${item.id}? Its work is thrown away.`)) send('drop')(event); } })));
+}
+
+function progressCard(item) {
+  const at = STEPS.findIndex(([key]) => key === item.stage);
+  const live = state.busy?.id === item.id;
+  return el('article', { className: 'card' },
+    el('div', { className: 'row' }, el('span', { className: 'id', textContent: item.id }), el('h3', { className: 'grow', textContent: item.title }), el('span', { className: 'small soft', textContent: money(item.cost) }),
+      el('button', { className: 'plain', textContent: 'Details', onclick: () => openItem(item.id) })),
+    el('ol', { className: 'steps' }, ...STEPS.map(([, label], index) => el('li', { className: index < at ? 'past' : index === at ? 'now' : '', textContent: label }))),
+    item.rounds > 0 && el('p', { className: 'small soft', textContent: `Fix round ${item.rounds} of 2` }),
+    item.status === 'merging' ? el('p', { className: 'small soft' }, `GitHub checks: ${item.checks ?? 'waiting'}. `, link(item.pr, 'Open pull request'))
+      : live ? el('div', { className: 'log', id: 'live' }) : el('p', { className: 'small soft', textContent: state.running ? 'Next in line' : 'Continues when you press Start' }));
+}
+
+function logLines(box, log) {
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.replaceChildren(...log.flatMap((line) => [el('b', { textContent: `${line.who}  ` }), `${line.text}\n`]));
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+// Redraws a part only when its data changed, so typing and focus are not lost.
+function part(id, data, draw) {
+  const key = JSON.stringify(data);
+  if (drawn[id] === key) return;
+  drawn[id] = key;
+  $(id).replaceChildren(...draw());
+}
+const row = (item, ...extra) => el('div', { className: 'item' },
+  el('div', { className: 'row' }, el('span', { className: 'id', textContent: item.id }), el('button', { className: 'name grow', textContent: item.title, onclick: () => openItem(item.id) })), ...extra);
+
+function render() {
+  $('error').hidden = !(alertText || state?.error);
+  $('error').textContent = [alertText, state?.error].filter(Boolean).join('\n');
+  if (!state) return;
+  const { items, running, looping, busy } = state;
+  const asks = items.filter((item) => item.status === 'needs_you');
+  const active = items.filter((item) => ['working', 'merging'].includes(item.status));
+  const backlog = items.filter((item) => item.status === 'backlog');
+  const done = items.filter((item) => item.status === 'done').sort((a, b) => (b.finished ?? '').localeCompare(a.finished ?? ''));
+  const open = new Set(items.filter((item) => !['done', 'dropped'].includes(item.status)).map((item) => item.id));
+
+  document.title = asks.length ? `(${asks.length}) Dev board` : 'Dev board';
+  const stage = STEPS.find(([key]) => key === busy?.stage)?.[1].toLowerCase();
+  $('status').textContent = state.stopping ? 'Stopping' : !running && looping ? 'Pausing after this step'
+    : busy?.id === 'ideas' ? 'The planner is looking for ideas' : busy ? `Working on ${busy.id}: ${stage}`
+      : running ? (asks.length ? 'Waiting for your decisions' : 'Running, nothing to do right now') : 'Paused';
+  $('spend').textContent = `${money(state.spentToday)} of ${money(state.settings.dailyBudget)} today`;
+  $('toggle').textContent = running ? 'Pause' : 'Start';
+  $('toggle').disabled = state.stopping;
+  $('stop').hidden = !looping || state.stopping;
+  $('ideas').disabled = state.wantIdeas || busy?.id === 'ideas';
+
+  part('asks', asks, () => asks.length ? asks.map(askCard) : [el('div', { className: 'card soft', textContent: 'Nothing needs a decision.' })]);
+  part('now', [active, running, busy], () => active.length ? active.map(progressCard)
+    : [el('div', { className: 'card soft', textContent: running ? 'No item is being built.' : 'Press Start to work through the backlog.' })]);
+  part('backlog', [backlog, [...open]], () => backlog.length ? backlog.map((item) => {
+    const waits = item.after.filter((id) => open.has(id));
+    return row(item, el('div', { className: 'row small soft' },
+      el('span', { className: 'grow', textContent: `${SOURCE[item.source]}${waits.length ? `, after ${waits.join(', ')}` : ', ready'}` }),
+      item.kind !== 'checkpoint' && el('button', { className: 'plain', textContent: 'Move to top', onclick: () => call('top', { id: item.id }) }),
+      item.kind !== 'checkpoint' && el('button', { className: 'plain', textContent: 'Drop', onclick: () => { if (confirm(`Drop ${item.id}?`)) call('drop', { id: item.id }); } })));
+  }) : [el('div', { className: 'empty', textContent: 'The backlog is empty.' })]);
+  part('done', done, () => done.length ? done.map((item) => row(item, el('div', { className: 'row small soft' }, item.cost ? money(item.cost) : '', link(item.pr, 'Pull request'))))
+    : [el('div', { className: 'empty', textContent: 'Nothing finished yet.' })]);
+}
+
+async function openItem(id) {
+  const response = await fetch(`/api/item?id=${encodeURIComponent(id)}`);
+  if (!response.ok) return;
+  const { item, log } = await response.json();
+  openId = id;
+  const box = el('div', { className: 'log', id: 'detail-log' });
+  $('detail').replaceChildren(
+    el('div', { className: 'row' }, el('span', { className: 'id', textContent: item.id }), el('h2', { className: 'grow', textContent: item.title }), el('button', { textContent: 'Close', onclick: () => $('detail').close() })),
+    el('p', { className: 'small soft' }, `From: ${SOURCE[item.source]}. Cost so far: ${money(item.cost)}. `, link(item.pr, 'Pull request')),
+    ...(item.details ? [el('h3', { textContent: 'Request' }), el('p', { textContent: item.details })] : []),
+    ...(item.notes.length ? [el('h3', { textContent: 'Your notes' }), el('ul', {}, ...item.notes.map((note) => el('li', { textContent: note })))] : []),
+    ...(item.spec ? [el('h3', { textContent: 'Spec' }), el('pre', { textContent: item.spec })] : []),
+    el('h3', { textContent: 'Activity' }), box);
+  $('detail').showModal();
+  if (log.length) logLines(box, log); else box.textContent = 'Nothing yet.';
+  box.scrollTop = box.scrollHeight;
+}
+$('detail').onclose = () => { openId = null; };
+
+async function refresh() {
+  try {
+    state = await (await fetch('/api/state')).json();
+    render();
+    for (const [id, target] of [[state.busy?.id, 'live'], [openId, 'detail-log']]) {
+      if (!id || !$(target)) continue;
+      const { log } = await (await fetch(`/api/item?id=${encodeURIComponent(id)}`)).json();
+      if ($(target) && log.length) logLines($(target), target === 'live' ? log.slice(-40) : log);
+    }
+  } catch { alertText = 'The board is not running. Start it with: npm run board'; render(); }
+}
+
+$('toggle').onclick = () => call(state.running ? 'pause' : 'start');
+$('stop').onclick = () => call('stop');
+$('ideas').onclick = () => call('ideas');
+$('request').onsubmit = async (event) => {
+  event.preventDefault();
+  if (await call('request', { title: $('title').value, details: $('details').value, top: $('top').checked })) event.target.reset();
+};
+$('settings-open').onclick = () => {
+  if (!state) return;
+  for (const key of ['autoMerge', 'autoIdeas']) $(key).checked = state.settings[key];
+  for (const key of ['itemBudget', 'dailyBudget']) $(key).value = state.settings[key];
+  $('settings').showModal();
+};
+$('settings').onclose = () => {
+  if ($('settings').returnValue !== 'save') return;
+  call('settings', { autoMerge: $('autoMerge').checked, autoIdeas: $('autoIdeas').checked, itemBudget: Number($('itemBudget').value), dailyBudget: Number($('dailyBudget').value) });
+};
+async function forever() { await refresh(); if (state && alertText.startsWith('The board is not')) alertText = ''; setTimeout(forever, 2000); }
+forever();
+</script>
+</body>
+</html>
