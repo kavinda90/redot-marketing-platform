@@ -7,6 +7,13 @@ begin
   end if;
 end $$;
 
+-- An owner that is not a superuser gets only admin rights on a role it creates. It needs to act as
+-- rmp_queue to give it the schema and to set its default privileges.
+do $$
+begin
+  execute format('grant rmp_queue to %I with inherit true, set true', current_user);
+end $$;
+
 -- The schema holds only heartbeats so far, so it is dropped and made again under its new owner.
 drop schema if exists pgboss cascade;
 create schema pgboss authorization rmp_queue;
