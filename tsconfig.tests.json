@@ -1,0 +1,7 @@
+{
+  // Without Next's global types, which make NODE_ENV required on the env of a child process.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "plugins": [] },
+  "include": ["tests/**/*.ts"],
+  "exclude": ["node_modules"]
+}

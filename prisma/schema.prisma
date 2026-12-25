@@ -1,0 +1,321 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model action_types {
+  type        String    @id
+  tier        String
+  sets_budget Boolean   @default(false)
+  stops_only  Boolean   @default(false)
+  description String
+  actions     actions[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model actions {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id          String             @db.Uuid
+  campaign_id        String?            @db.Uuid
+  content_version_id String?            @db.Uuid
+  type               String
+  tier               String
+  platform           String
+  target_ref         String?
+  payload            Json
+  daily_budget_cents Int?
+  reason             String
+  scheduled_at       DateTime           @default(now()) @db.Timestamptz(6)
+  expires_at         DateTime           @default(dbgenerated("(now() + '30 days'::interval)")) @db.Timestamptz(6)
+  payload_hash       String
+  idempotency_key    String             @unique
+  status             String             @default("proposed")
+  attempts           Int                @default(0)
+  external_id        String?
+  error              String?
+  created_at         DateTime           @default(now()) @db.Timestamptz(6)
+  campaigns          campaigns?         @relation(fields: [campaign_id, client_id], references: [id, client_id], onDelete: NoAction, onUpdate: NoAction)
+  clients            clients            @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  content_versions   content_versions?  @relation(fields: [content_version_id, client_id], references: [id, client_id], onDelete: NoAction, onUpdate: NoAction)
+  action_types       action_types       @relation(fields: [type], references: [type], onDelete: NoAction, onUpdate: NoAction)
+  approvals          approvals?
+  email_deliveries   email_deliveries[]
+
+  @@index([client_id, created_at])
+  @@index([status, scheduled_at])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ad_budgets {
+  client_id   String  @db.Uuid
+  platform    String
+  target_ref  String
+  daily_cents Int
+  clients     clients @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([client_id, platform, target_ref])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model agent_runs {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id   String   @db.Uuid
+  campaign_id String?  @db.Uuid
+  agent       String
+  model       String
+  prompt_ref  String
+  input       Json
+  output      Json?
+  cost_cents  Decimal  @default(0) @db.Decimal(10, 4)
+  status      String   @default("running")
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  clients     clients  @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model approvals {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  action_id    String   @unique @db.Uuid
+  payload_hash String
+  decision     String
+  decided_by   String   @db.Uuid
+  note         String?
+  decided_at   DateTime @default(now()) @db.Timestamptz(6)
+  actions      actions  @relation(fields: [action_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users        users    @relation(fields: [decided_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model audit_log {
+  id        BigInt   @id @default(autoincrement())
+  at        DateTime @default(now()) @db.Timestamptz(6)
+  client_id String?  @db.Uuid
+  event     String
+  subject   String?  @db.Uuid
+  detail    Json     @default("{}")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model campaign_plans {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id   String    @db.Uuid
+  campaign_id String    @db.Uuid
+  version     Int
+  data        Json
+  status      String    @default("proposed")
+  decided_by  String?   @db.Uuid
+  decided_at  DateTime? @db.Timestamptz(6)
+  note        String?
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  campaigns   campaigns @relation(fields: [campaign_id, client_id], references: [id, client_id], onDelete: NoAction, onUpdate: NoAction)
+  users       users?    @relation(fields: [decided_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([campaign_id, version])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model campaigns {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id      String           @db.Uuid
+  brief_id       String           @db.Uuid
+  name           String
+  status         String           @default("planning")
+  created_at     DateTime         @default(now()) @db.Timestamptz(6)
+  actions        actions[]
+  campaign_plans campaign_plans[]
+  client_briefs  client_briefs    @relation(fields: [brief_id, client_id], references: [id, client_id], onDelete: NoAction, onUpdate: NoAction)
+  clients        clients          @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  content_items  content_items[]
+
+  @@unique([id, client_id])
+}
+
+model client_assets {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id  String   @db.Uuid
+  kind       String
+  title      String
+  body       String?
+  file_ref   String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  clients    clients  @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model client_briefs {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id    String      @db.Uuid
+  version      Int
+  data         Json
+  confirmed_by String?     @db.Uuid
+  confirmed_at DateTime?   @db.Timestamptz(6)
+  created_at   DateTime    @default(now()) @db.Timestamptz(6)
+  campaigns    campaigns[]
+  clients      clients     @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users        users?      @relation(fields: [confirmed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([client_id, version])
+  @@unique([id, client_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model clients {
+  id                    String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                  String
+  timezone              String
+  currency              String          @db.Char(3)
+  status                String          @default("onboarding")
+  kill_switch           Boolean         @default(false)
+  max_emails_per_week   Int             @default(2)
+  monthly_llm_cap_cents Int             @default(5000)
+  created_at            DateTime        @default(now()) @db.Timestamptz(6)
+  actions               actions[]
+  ad_budgets            ad_budgets[]
+  agent_runs            agent_runs[]
+  campaigns             campaigns[]
+  client_assets         client_assets[]
+  client_briefs         client_briefs[]
+  connections           connections[]
+  contacts              contacts[]
+  metrics_daily         metrics_daily[]
+  spend_limits          spend_limits[]
+  suppressions          suppressions[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model connections {
+  id                  String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id           String  @db.Uuid
+  platform            String
+  external_account_id String
+  secret_ref          String
+  status              String  @default("active")
+  clients             clients @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([client_id, platform, external_account_id])
+  @@unique([platform, external_account_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model consents {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id    String    @db.Uuid
+  contact_id   String    @db.Uuid
+  basis        String
+  source       String
+  obtained_at  DateTime  @db.Timestamptz(6)
+  expires_at   DateTime? @db.Timestamptz(6)
+  withdrawn_at DateTime? @db.Timestamptz(6)
+  contacts     contacts  @relation(fields: [contact_id, client_id], references: [id, client_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([contact_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model contacts {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id        String             @db.Uuid
+  email            String
+  data             Json               @default("{}")
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  consents         consents[]
+  clients          clients            @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  email_deliveries email_deliveries[]
+
+  @@unique([client_id, email])
+  @@unique([id, client_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model content_items {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id        String             @db.Uuid
+  campaign_id      String             @db.Uuid
+  channel          String
+  planned_for      DateTime?          @db.Timestamptz(6)
+  source           String             @default("platform")
+  campaigns        campaigns          @relation(fields: [campaign_id, client_id], references: [id, client_id], onDelete: NoAction, onUpdate: NoAction)
+  content_versions content_versions[]
+
+  @@unique([id, client_id])
+}
+
+model content_versions {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  client_id       String        @db.Uuid
+  content_item_id String        @db.Uuid
+  version         Int
+  body            Json
+  check_results   Json?
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  actions         actions[]
+  content_items   content_items @relation(fields: [content_item_id, client_id], references: [id, client_id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([content_item_id, version])
+  @@unique([id, client_id])
+}
+
+model email_deliveries {
+  action_id  String   @db.Uuid
+  contact_id String   @db.Uuid
+  sent_at    DateTime @default(now()) @db.Timestamptz(6)
+  actions    actions  @relation(fields: [action_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contacts   contacts @relation(fields: [contact_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([action_id, contact_id])
+  @@index([contact_id, sent_at])
+}
+
+model metrics_daily {
+  client_id   String   @db.Uuid
+  platform    String
+  target_ref  String
+  day         DateTime @db.Date
+  spend_cents Int      @default(0)
+  data        Json     @default("{}")
+  clients     clients  @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([client_id, platform, target_ref, day])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model spend_limits {
+  client_id     String  @db.Uuid
+  platform      String
+  daily_cents   Int
+  monthly_cents Int
+  set_by        String  @db.Uuid
+  clients       clients @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users         users   @relation(fields: [set_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([client_id, platform])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model suppressions {
+  client_id  String   @db.Uuid
+  email      String
+  reason     String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  clients    clients  @relation(fields: [client_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([client_id, email])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model users {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email          String           @unique
+  name           String
+  role           String
+  active         Boolean          @default(true)
+  created_at     DateTime         @default(now()) @db.Timestamptz(6)
+  approvals      approvals[]
+  campaign_plans campaign_plans[]
+  client_briefs  client_briefs[]
+  spend_limits   spend_limits[]
+}
