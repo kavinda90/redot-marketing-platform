@@ -9,11 +9,20 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 
-/** A developer's shell: nothing Vitest added, and no DATABASE_URL unless given. */
+export const PARTS = ['web', 'agent', 'executor', 'queue'] as const;
+export type Part = (typeof PARTS)[number];
+export const urlVariable = (part: Part) => `${part.toUpperCase()}_DATABASE_URL`;
+
+/** All five database variables, empty. Empty rather than unset, so that a developer's own env file cannot fill them in. */
+export const BLANK: Record<string, string> = Object.fromEntries(
+  ['DATABASE_URL', ...PARTS.map(urlVariable)].map((name) => [name, '']),
+);
+
+/** A developer's shell: nothing Vitest added, and no database URL unless given. */
 export function cleanEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env: Record<string, string | undefined> = { ...process.env };
   for (const key of Object.keys(env)) {
-    if (/^(VITEST.*|NODE_ENV|TEST|DEV|PROD|MODE|BASE_URL|SSR|DATABASE_URL|PORT|NODE_TEST_CONTEXT)$/.test(key)) delete env[key];
+    if (/^(VITEST.*|NODE_ENV|TEST|DEV|PROD|MODE|BASE_URL|SSR|(WEB_|AGENT_|EXECUTOR_|QUEUE_)?DATABASE_URL|PORT|NODE_TEST_CONTEXT)$/.test(key)) delete env[key];
   }
   return { ...env, NEXT_TELEMETRY_DISABLED: '1', ...extra } as NodeJS.ProcessEnv;
 }
@@ -97,7 +106,11 @@ export async function createDb(label: string) {
   return { name, url: withDatabase(SERVER_URL, name) };
 }
 
-export const dropDb = (name: string) => sql(SERVER_URL, `drop database if exists ${name} with (force)`);
+/** Drops the database, then the four logins setup makes for it. Harmless when there are none. */
+export async function dropDb(name: string) {
+  await sql(SERVER_URL, `drop database if exists ${name} with (force)`);
+  await sql(SERVER_URL, `drop role if exists ${PARTS.map((part) => `${name}_${part}`).join(', ')}`);
+}
 
 // ---------------------------------------------------------------- network
 export async function freePort(): Promise<number> {

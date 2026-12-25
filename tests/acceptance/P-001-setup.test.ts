@@ -2,9 +2,10 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
-  ROOT, SERVER_URL, cleanEnv, copyRepo, createDb, dbName, dropDb, freePort, put, run, sql, withDatabase,
+  PARTS, ROOT, SERVER_URL, cleanEnv, copyRepo, createDb, dbName, dropDb, freePort, put, run, sql, urlVariable, withDatabase,
 } from './P-001-helpers';
 
 const databases: string[] = [];
@@ -52,10 +53,11 @@ describe('criterion 6: node scripts/setup.mjs', () => {
     expect(await sql(url, "select count(*) from meta.migrations m where m::text like '%0001_init.sql%'")).toBe('1');
 
     const lines = readFileSync(envFile, 'utf8').split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
-    expect(lines).toHaveLength(1);
-    const value = /^DATABASE_URL=(["']?)(.+)\1$/.exec(lines[0]!)?.[2];
-    expect(value, 'the env file should hold DATABASE_URL').toBeDefined();
-    expect(new URL(value!).pathname).toBe(`/${dev}`);
+    expect(lines).toHaveLength(5);
+    const values = parseEnv(lines.join('\n'));
+    const names = ['DATABASE_URL', ...PARTS.map(urlVariable)];
+    expect(Object.keys(values).sort(), 'the env file should hold exactly these five variables').toEqual(names.sort());
+    for (const name of names) expect(new URL(values[name]!).pathname, name).toBe(`/${dev}`);
   }, 90_000);
 
   test('criterion 6: a second run succeeds, keeps rows and leaves an existing env file unchanged', async () => {
