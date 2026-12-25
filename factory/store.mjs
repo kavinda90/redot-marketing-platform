@@ -2,7 +2,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const DEFAULTS = { autoMerge: true, autoIdeas: true, itemBudget: 15, dailyBudget: 40 };
+const DEFAULTS = { autoMerge: true, autoIdeas: true, untilLimit: false, itemBudget: 15, dailyBudget: 40 };
 
 export class Store {
   constructor(dir, seed) {

@@ -14,7 +14,7 @@ export function createBoard({ root = dirname(here), dir = join(root, '.factory')
 
   const state = () => ({
     running: runner.running, looping: Boolean(runner.looping), stopping: Boolean(runner.stopping),
-    busy: runner.busy, error: runner.error, wantIdeas: runner.wantIdeas,
+    busy: runner.busy, waitingUntil: runner.waitingUntil, error: runner.error, wantIdeas: runner.wantIdeas,
     spentToday: store.spentToday(), settings: store.settings,
     items: store.items.map(({ spec, notes, feedback, ...item }) => item),
   });
@@ -45,7 +45,7 @@ export function createBoard({ root = dirname(here), dir = join(root, '.factory')
       store.save();
     },
     async settings(input) {
-      for (const key of ['autoMerge', 'autoIdeas']) if (typeof input[key] === 'boolean') store.settings[key] = input[key];
+      for (const key of ['autoMerge', 'autoIdeas', 'untilLimit']) if (typeof input[key] === 'boolean') store.settings[key] = input[key];
       for (const key of ['itemBudget', 'dailyBudget']) if (Number.isFinite(input[key]) && input[key] > 0) store.settings[key] = input[key];
       store.save();
     },

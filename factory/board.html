@@ -103,6 +103,7 @@ dialog h3 { margin: 16px 0 6px; }
     <div class="row"><h2 class="grow">Settings</h2></div><br>
     <label class="check"><input type="checkbox" id="autoMerge"> Merge low-risk work without asking, once all checks pass</label>
     <label class="check"><input type="checkbox" id="autoIdeas"> Let the planner add ideas when the backlog runs low</label>
+    <label class="check"><input type="checkbox" id="untilLimit"> No daily limit: work until the Claude subscription limit, then continue when it resets</label>
     <label><span>Most to spend on one item (US$)</span><input type="number" id="itemBudget" min="1" step="1"></label>
     <label><span>Most to spend in one day (US$)</span><input type="number" id="dailyBudget" min="1" step="1"></label>
     <p class="small soft">Costs are Claude Code's own estimates. On a subscription they show usage, not a bill.</p><br>
@@ -217,10 +218,12 @@ function render() {
 
   document.title = asks.length ? `(${asks.length}) Dev board` : 'Dev board';
   const stage = STEPS.find(([key]) => key === busy?.stage)?.[1].toLowerCase();
-  $('status').textContent = state.stopping ? 'Stopping' : !running && looping ? 'Pausing after this step'
+  $('status').textContent = state.stopping ? 'Stopping'
+    : state.waitingUntil ? `Claude usage limit reached. Continues after ${new Date(state.waitingUntil).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+    : !running && looping ? 'Pausing after this step'
     : busy?.id === 'ideas' ? 'The planner is looking for ideas' : busy ? `Working on ${busy.id}: ${stage}`
       : running ? (asks.length ? 'Waiting for your decisions' : 'Running, nothing to do right now') : 'Paused';
-  $('spend').textContent = `${money(state.spentToday)} of ${money(state.settings.dailyBudget)} today`;
+  $('spend').textContent = state.settings.untilLimit ? `${money(state.spentToday)} today (estimate)` : `${money(state.spentToday)} of ${money(state.settings.dailyBudget)} today`;
   $('toggle').textContent = running ? 'Pause' : 'Start';
   $('toggle').disabled = state.stopping;
   $('stop').hidden = !looping || state.stopping;
@@ -280,13 +283,13 @@ $('request').onsubmit = async (event) => {
 };
 $('settings-open').onclick = () => {
   if (!state) return;
-  for (const key of ['autoMerge', 'autoIdeas']) $(key).checked = state.settings[key];
+  for (const key of ['autoMerge', 'autoIdeas', 'untilLimit']) $(key).checked = state.settings[key];
   for (const key of ['itemBudget', 'dailyBudget']) $(key).value = state.settings[key];
   $('settings').showModal();
 };
 $('settings').onclose = () => {
   if ($('settings').returnValue !== 'save') return;
-  call('settings', { autoMerge: $('autoMerge').checked, autoIdeas: $('autoIdeas').checked, itemBudget: Number($('itemBudget').value), dailyBudget: Number($('dailyBudget').value) });
+  call('settings', { autoMerge: $('autoMerge').checked, autoIdeas: $('autoIdeas').checked, untilLimit: $('untilLimit').checked, itemBudget: Number($('itemBudget').value), dailyBudget: Number($('dailyBudget').value) });
 };
 async function forever() { await refresh(); if (state && alertText.startsWith('The board is not')) alertText = ''; setTimeout(forever, 2000); }
 forever();
