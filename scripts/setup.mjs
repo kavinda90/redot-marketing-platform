@@ -1,9 +1,11 @@
-// Creates the dev and test databases, migrates the dev one and writes the env file. Safe to run again.
+// Creates the dev and test databases, migrates the dev one, makes one login per part of the app and
+// writes their URLs to the env file. Safe to run again.
 import { spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, parseEnv } from 'node:util';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -29,10 +31,14 @@ try {
 }
 const names = [values['dev-db'], values['test-db']];
 if (!names.every((name) => /^[a-z_][a-z0-9_]*$/.test(name))) fail('Database names may only use a-z, 0-9 and _.');
+// Longer names would be cut short by Postgres once a login suffix is added.
+if (values['dev-db'].length > 54) fail('The dev database name may be at most 54 characters.');
 
-// Never prints the URL, which may hold a password.
+// SQL goes through stdin, so passwords never show in the process list.
+// Never prints the URL or psql's output, which may hold a password.
 function query(sql) {
-  const result = spawnSync('psql', [server.href, '-XAtq', '-v', 'ON_ERROR_STOP=1', '-c', sql], {
+  const result = spawnSync('psql', [server.href, '-XAtq', '-v', 'ON_ERROR_STOP=1', '-f', '-'], {
+    input: sql,
     encoding: 'utf8',
     env: { PGCONNECT_TIMEOUT: '10', ...process.env },
   });
@@ -59,9 +65,38 @@ const migrated = spawnSync('sh', [resolve(root, 'db/migrate.sh')], {
 if (migrated.status !== 0) fail('Migrating the dev database failed. See the error above.');
 
 const envFile = values['env-file'];
-if (existsSync(envFile)) {
-  console.log('Kept the existing env file.');
-} else {
-  writeFileSync(envFile, `DATABASE_URL=${dev.href}\n`, { flag: 'wx', mode: 0o600 });
-  console.log('Wrote the env file.');
+const exists = existsSync(envFile);
+const current = exists ? readFileSync(envFile, 'utf8') : '';
+const set = parseEnv(current);
+const added = set.DATABASE_URL ? [] : [`DATABASE_URL=${dev.href}`];
+
+// Logins are named after the dev database, because Postgres roles are shared by the whole server.
+// A login whose URL is already in the env file is left alone, password included.
+for (const part of ['web', 'agent', 'executor', 'queue']) {
+  const variable = `${part.toUpperCase()}_DATABASE_URL`;
+  if (set[variable]) continue;
+  const login = `${values['dev-db']}_${part}`;
+  const password = randomBytes(24).toString('hex');
+  if (!query(`select 1 from pg_roles where rolname = '${login}'`)) query(`create role "${login}" login`);
+  query(`
+    alter role "${login}" login password '${password}';
+    grant rmp_${part} to "${login}";
+    alter role "${login}" set role rmp_${part};
+  `);
+  const url = new URL(dev);
+  url.hostname ||= 'localhost'; // a URL without a host cannot carry a user
+  url.searchParams.delete('user'); // these would override the login
+  url.searchParams.delete('password');
+  url.username = login;
+  url.password = password;
+  added.push(`${variable}=${url.href}`);
 }
+
+if (added.length) {
+  const lines = `${added.join('\n')}\n`;
+  if (exists) appendFileSync(envFile, current && !current.endsWith('\n') ? `\n${lines}` : lines);
+  else writeFileSync(envFile, lines, { flag: 'wx', mode: 0o600 });
+}
+// It holds passwords, so only its owner may read it.
+chmodSync(envFile, 0o600);
+console.log(!exists ? 'Wrote the env file.' : added.length ? 'Added to the env file.' : 'Kept the existing env file.');
