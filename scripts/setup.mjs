@@ -33,6 +33,8 @@ const names = [values['dev-db'], values['test-db']];
 if (!names.every((name) => /^[a-z_][a-z0-9_]*$/.test(name))) fail('Database names may only use a-z, 0-9 and _.');
 // Longer names would be cut short by Postgres once a login suffix is added.
 if (values['dev-db'].length > 54) fail('The dev database name may be at most 54 characters.');
+// Its logins would have the names of the shared roles (rmp_web and so on), which must never log in.
+if (values['dev-db'] === 'rmp') fail('The dev database may not be named rmp. Choose another name.');
 
 // SQL goes through stdin, so passwords never show in the process list.
 // Never prints the URL or psql's output, which may hold a password.
@@ -70,19 +72,32 @@ const current = exists ? readFileSync(envFile, 'utf8') : '';
 const set = parseEnv(current);
 const added = set.DATABASE_URL ? [] : [`DATABASE_URL=${dev.href}`];
 
-// Logins are named after the dev database, because Postgres roles are shared by the whole server.
-// A login whose URL is already in the env file is left alone, password included.
-for (const part of ['web', 'agent', 'executor', 'queue']) {
-  const variable = `${part.toUpperCase()}_DATABASE_URL`;
-  if (set[variable]) continue;
-  const login = `${values['dev-db']}_${part}`;
-  const password = randomBytes(24).toString('hex');
-  if (!query(`select 1 from pg_roles where rolname = '${login}'`)) query(`create role "${login}" login`);
+const roleExists = (role) => query(`select 1 from pg_roles where rolname = '${role}'`) !== '';
+
+function makeLogin(part, login, password) {
+  if (!roleExists(login)) query(`create role "${login}" login`);
   query(`
-    alter role "${login}" login password '${password}';
+    alter role "${login}" login password '${password.replaceAll("'", "''")}';
     grant rmp_${part} to "${login}";
     alter role "${login}" set role rmp_${part};
   `);
+}
+
+// Logins are named after the dev database, because Postgres roles are shared by the whole server.
+// A login whose URL is already in the env file is left alone, password included, unless it is gone
+// (a rebuilt server): then it is made again with the password in that URL.
+for (const part of ['web', 'agent', 'executor', 'queue']) {
+  const variable = `${part.toUpperCase()}_DATABASE_URL`;
+  const login = `${values['dev-db']}_${part}`;
+  if (set[variable]) {
+    const saved = URL.parse(set[variable]);
+    if (saved?.username === login && saved.password && !roleExists(login)) {
+      makeLogin(part, login, decodeURIComponent(saved.password));
+    }
+    continue;
+  }
+  const password = randomBytes(24).toString('hex');
+  makeLogin(part, login, password);
   const url = new URL(dev);
   url.hostname ||= 'localhost'; // a URL without a host cannot carry a user
   url.searchParams.delete('user'); // these would override the login
