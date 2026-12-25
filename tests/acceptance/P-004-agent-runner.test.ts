@@ -554,3 +554,23 @@ describe('criteria 1 and 2: awkward replies and input', () => {
     expect((await rows(clientId)).map((r) => r.status)).toEqual(['failed', 'failed']);
   });
 });
+
+// Prisma cannot write JSON nested deeper than about 125 levels. Either handling it or refusing it is fine,
+// but the caller must get a result or an AgentError, and no finished run may stay `running`.
+describe('criteria 1, 2 and 8: deeply nested JSON', () => {
+  const nested = `${'['.repeat(200)}${']'.repeat(200)}`;
+  const settle = (promise: Promise<unknown>) => promise.then(() => undefined, (e: unknown) => e);
+
+  it('1, 2: a deeply nested reply that fits the schema leaves no running row', async () => {
+    const clientId = await newClient();
+    const error = await settle(go(clientId, fakeModel([reply(nested), reply(nested)]), { schema: {} }));
+    if (error !== undefined) expect(error).toBeInstanceOf(AgentError);
+    expect((await rows(clientId)).map((r) => r.status)).not.toContain('running');
+  });
+
+  it('8: deeply nested input runs or is refused with an AgentError', async () => {
+    const clientId = await newClient();
+    const error = await settle(go(clientId, fakeModel([good()]), { input: JSON.parse(nested) as unknown }));
+    if (error !== undefined) expect(error).toBeInstanceOf(AgentError);
+  });
+});
