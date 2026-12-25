@@ -32,6 +32,7 @@ Open http://localhost:4400 and press **Start**. Leave the terminal open and the 
 - **Request a feature** adds your idea to the backlog.
 - **Needs you** holds the decisions only you can make.
 - **In progress** shows each step and what the agent is doing right now.
+- **No daily limit** in Settings replaces the daily dollar limit: agents work until your Claude subscription limit, wait, and continue the same step after it resets. The limit per item still applies.
 - **Pause** finishes the current step first. **Stop now** ends it; that step runs again later.
 
 ### What asks you

@@ -16,10 +16,17 @@ const args = process.argv.slice(2);
 if (args[0] === '--version') { console.log('fake'); process.exit(0); }
 const role = args[args.indexOf('--agent') + 1];
 const prompt = fs.readFileSync(0, 'utf8');
-fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ role, prompt, args, token: process.env.GH_TOKEN ?? null, cwd: process.cwd() }) + '\\n');
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ role, prompt, args, token: process.env.GH_TOKEN ?? null, key: process.env.ANTHROPIC_API_KEY ?? null, watchdog: process.env.CLAUDE_CODE_RETRY_WATCHDOG ?? null, cwd: process.cwd() }) + '\\n');
 const id = (prompt.match(/docs\\/specs\\/([\\w-]+)\\.md/) || [])[1];
 const write = (path, body) => { fs.mkdirSync(require('path').dirname(path), { recursive: true }); fs.writeFileSync(path, body); };
 const has = (word) => { try { return fs.readFileSync('docs/specs/' + id + '.md', 'utf8').includes(word); } catch { return false; } };
+const say = (event) => fs.writeSync(1, JSON.stringify(event) + '\\n');
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+if (role === 'planner' && prompt.includes('HITSLIMIT')) {
+  say({ type: 'system', subtype: 'api_retry', usage_limit: { resets_at: Math.ceil(Date.now() / 1000) + 2, rate_limit_type: 'five_hour' } });
+  sleep(2500);
+}
+if (prompt.includes('PAIDUSAGE')) { say({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', isUsingOverage: true } }); sleep(20000); }
 let out;
 if (prompt.includes('Mode: ideas')) out = { ideas: [
   { title: 'Safe idea', details: 'd', flags: [] }, { title: 'Costly idea', details: 'd', flags: ['new_cost'] } ] };
@@ -217,6 +224,30 @@ test('checkpoints hold later work, and the daily limit pauses the board', async 
   b.store.settings.dailyBudget = 100;
   await b.call('start');
   await b.until('resumes', () => later.status === 'done');
+});
+
+test('without a daily limit, a step waits for the subscription to reset and then continues', async (t) => {
+  const b = await setup(t);
+  process.env.ANTHROPIC_API_KEY = 'pay-per-use';
+  await b.call('settings', { untilLimit: true, dailyBudget: 0.15 });
+  b.runner.stepMinutes = 1.5 / 60; // shorter than the wait: waiting must not count as a stuck step
+  const item = await b.add('HITSLIMIT');
+  await b.call('start');
+  await b.until('waiting', () => b.runner.waitingUntil > Date.now());
+  await b.until('done', () => item.status === 'done');
+  assert.equal(b.runner.waitingUntil, null);
+  assert.equal(b.calls().filter((c) => c.role === 'planner').length, 1, 'the step is not started again');
+  assert.ok(b.calls().every((c) => c.key === null && c.watchdog === '1'), 'agents wait on the subscription and get no pay-per-use key');
+  assert.ok(b.store.spentToday() > 0.15);
+});
+
+test('without a daily limit, paid usage credits stop the board', async (t) => {
+  const b = await setup(t);
+  await b.call('settings', { untilLimit: true });
+  const item = await b.add('PAIDUSAGE');
+  await b.call('start');
+  await assert.rejects(b.until('stopped', () => item.status === 'done'), /paid usage credits/);
+  assert.equal(b.runner.running, false);
 });
 
 test('other websites cannot use the board', async (t) => {
