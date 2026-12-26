@@ -47,7 +47,12 @@ test('SIGTERM during startup exits with code 0', async () => {
   url.hostname = '127.0.0.1';
   url.port = String((proxy.address() as AddressInfo).port);
   const worker: ChildProcess = spawn('node', ['--import', 'tsx', 'src/worker/index.ts'], {
-    env: { ...process.env, DATABASE_URL: url.toString() },
+    env: {
+      ...process.env,
+      QUEUE_DATABASE_URL: url.toString(),
+      AGENT_DATABASE_URL: url.toString(),
+      EXECUTOR_DATABASE_URL: url.toString(),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   cleanups.push(() => worker.kill('SIGKILL'));

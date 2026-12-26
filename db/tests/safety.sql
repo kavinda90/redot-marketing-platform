@@ -139,7 +139,7 @@ do $$ begin assert (select count(*) from audit_log) > 5; end $$;
 
 -- Agents can propose and draft, and nothing more.
 do $$ begin
-  execute format('grant usage on schema %s to rmp_agent, rmp_executor', pg_my_temp_schema()::regnamespace);
+  execute format('grant usage on schema %s to rmp_agent, rmp_executor, rmp_queue', pg_my_temp_schema()::regnamespace);
 end $$;
 set local role rmp_agent;
 select pg_temp.propose('from-agent', 'social.publish');
@@ -159,6 +159,24 @@ update actions set status = 'succeeded', external_id = 'x' where idempotency_key
 select pg_temp.must_fail($$insert into approvals (action_id, payload_hash, decision, decided_by) select id, payload_hash, 'approved', '00000000-0000-0000-0000-000000000001' from actions$$, 'permission denied');
 select pg_temp.must_fail($$update actions set status = 'executing' where idempotency_key = 'from-agent'$$, 'no matching human approval');
 select count(*) from sendable_contacts;
+reset role;
+
+-- The queue owns pgboss and may plant code there, so the web role must have no way to reach it.
+do $$ begin
+  assert not has_schema_privilege('rmp_web', 'pgboss', 'usage, create'), 'rmp_web can reach pgboss';
+  assert not exists (
+    select from pg_default_acl d, aclexplode(d.defaclacl) a
+    where d.defaclnamespace = 'pgboss'::regnamespace and a.grantee = 'rmp_web'::regrole), 'rmp_web has default privileges in pgboss';
+end $$;
+
+-- The job queue has no business data and cannot approve.
+set local role rmp_queue;
+select pg_temp.must_fail($$select * from public.users$$, 'permission denied');
+select pg_temp.must_fail($$select * from public.actions$$, 'permission denied');
+select pg_temp.must_fail($$select * from public.contacts$$, 'permission denied');
+select pg_temp.must_fail($$select * from public.connections$$, 'permission denied');
+select pg_temp.must_fail($$insert into public.approvals (action_id, payload_hash, decision, decided_by) values (gen_random_uuid(), 'x', 'approved', '00000000-0000-0000-0000-000000000001')$$, 'permission denied');
+select pg_temp.must_fail($$update public.actions set status = 'approved'$$, 'permission denied');
 reset role;
 
 rollback;
