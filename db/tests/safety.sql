@@ -161,6 +161,14 @@ select pg_temp.must_fail($$update actions set status = 'executing' where idempot
 select count(*) from sendable_contacts;
 reset role;
 
+-- The queue owns pgboss and may plant code there, so the web role must have no way to reach it.
+do $$ begin
+  assert not has_schema_privilege('rmp_web', 'pgboss', 'usage, create'), 'rmp_web can reach pgboss';
+  assert not exists (
+    select from pg_default_acl d, aclexplode(d.defaclacl) a
+    where d.defaclnamespace = 'pgboss'::regnamespace and a.grantee = 'rmp_web'::regrole), 'rmp_web has default privileges in pgboss';
+end $$;
+
 -- The job queue has no business data and cannot approve.
 set local role rmp_queue;
 select pg_temp.must_fail($$select * from public.users$$, 'permission denied');

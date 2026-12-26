@@ -18,6 +18,5 @@ end $$;
 drop schema if exists pgboss cascade;
 create schema pgboss authorization rmp_queue;
 
--- The health page reads job state.
-grant usage on schema pgboss to rmp_web;
-alter default privileges for role rmp_queue in schema pgboss grant select on tables to rmp_web;
+-- No other role gets access. The queue owns this schema and may put anything in it, such as a view
+-- that runs a function as its reader, so the health page reads job state on the queue login.

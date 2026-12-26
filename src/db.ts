@@ -44,7 +44,7 @@ export async function open(part: Part): Promise<PrismaClient> {
 const clients: Partial<Record<Part, Promise<PrismaClient>>> = {};
 
 /** The shared client for one part. A failed check is tried again on the next call. */
-export function db(part: Exclude<Part, 'queue'>): Promise<PrismaClient> {
+export function db(part: Part): Promise<PrismaClient> {
   return (clients[part] ??= open(part).catch((error: Error) => {
     delete clients[part];
     throw error;
