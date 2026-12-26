@@ -62,7 +62,8 @@ test('criterion 1: prisma db pull with no username exits 0 and leaves the commit
   expect(migrated.code, migrated.output).toBe(0);
 
   const url = new URL(db.url);
-  const username = decodeURIComponent(url.username) || userInfo().username;
+  // With no username in the test URL, psql takes PGUSER before the operating system user.
+  const username = decodeURIComponent(url.username) || process.env.PGUSER || userInfo().username;
   url.username = '';
 
   const dir = freshCopy();
