@@ -2,6 +2,7 @@
 import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import schema from '../../schemas/client-brief.schema.json';
+import { MAY_BE_NONE } from './answers';
 
 const LIMITS = { name: 200, answer: 5_000, post: 20_000, items: 50, cents: 2_147_483_647 };
 
@@ -128,26 +129,10 @@ function isWebsite(value: unknown) {
   return url !== null && !url.username && !url.password;
 }
 
-export function readSubmission(body: unknown): { submission: Submission } | { fields: Fields } {
-  // No prototype, so that a field sent as __proto__ is recorded like any other.
-  const fields: Fields = Object.create(null);
-  const input = isObject(body) ? body : {};
-  for (const key of Object.keys(input)) {
-    if (!['submissionId', 'name', 'timezone', 'brief', 'pastPosts'].includes(key)) fields[key] = 'This field is not accepted.';
-  }
-
-  const id = typeof input.submissionId === 'string' ? input.submissionId.toLowerCase() : '';
-  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) fields.submissionId = 'Reload the form and try again.';
-
-  const name = typeof input.name === 'string' ? input.name.trim() : '';
-  const nameProblem = name ? textProblem(name, LIMITS.name) : 'Enter the name.';
-  if (nameProblem) fields.name = nameProblem;
-
-  const timezone = typeof input.timezone === 'string' ? input.timezone : '';
-  if (!timezones().includes(timezone)) fields.timezone = 'Choose a timezone from the list.';
-
+/** The checks shared by submitting and editing. Adds a message to `fields` for each bad answer; answers may be missing. */
+function readBrief(sent: unknown, fields: Fields) {
   const origin = new WeakMap<object, number>();
-  const cleaned = clean(input.brief, schema as Node, 'brief', fields, origin) ?? {};
+  const cleaned = clean(sent, schema as Node, 'brief', fields, origin) ?? {};
   const brief = isObject(cleaned) ? cleaned : {};
   if (!isObject(cleaned)) fields.brief = 'Must be an object.';
   const business = isObject(brief.business) ? brief.business : {};
@@ -169,7 +154,28 @@ export function readSubmission(body: unknown): { submission: Submission } | { fi
   for (const error of errorsOf(brief)) {
     if (error.keyword !== 'required' && error.keyword !== 'if') fields[sentPath(brief, error.instancePath, origin)] ??= message(error);
   }
+  return { brief, currency };
+}
 
+export function readSubmission(body: unknown): { submission: Submission } | { fields: Fields } {
+  // No prototype, so that a field sent as __proto__ is recorded like any other.
+  const fields: Fields = Object.create(null);
+  const input = isObject(body) ? body : {};
+  for (const key of Object.keys(input)) {
+    if (!['submissionId', 'name', 'timezone', 'brief', 'pastPosts'].includes(key)) fields[key] = 'This field is not accepted.';
+  }
+
+  const id = typeof input.submissionId === 'string' ? input.submissionId.toLowerCase() : '';
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) fields.submissionId = 'Reload the form and try again.';
+
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const nameProblem = name ? textProblem(name, LIMITS.name) : 'Enter the name.';
+  if (nameProblem) fields.name = nameProblem;
+
+  const timezone = typeof input.timezone === 'string' ? input.timezone : '';
+  if (!timezones().includes(timezone)) fields.timezone = 'Choose a timezone from the list.';
+
+  const { brief, currency } = readBrief(input.brief, fields);
   let pastPosts: string[] = [];
   const posts = input.pastPosts ?? [];
   if (!Array.isArray(posts)) fields.pastPosts = 'Must be a list.';
@@ -190,6 +196,54 @@ export function readSubmission(body: unknown): { submission: Submission } | { fi
 
 /** Whether a saved brief matches its schema, so that it can be planned from. */
 export const isComplete = (brief: unknown) => errorsOf(brief).length === 0;
+
+/** What an edit is compared with: the version it was based on, and what the website suggested for it. */
+export interface EditBase {
+  currency: string;
+  /** Undefined when there is no such version. */
+  brief: Brief | undefined;
+  suggestions: { field: string; value: string | string[] }[];
+}
+
+/** A version number the database can hold. */
+export const isVersion = (value: unknown): value is number => Number.isInteger(value) && Number(value) > 0 && Number(value) <= LIMITS.cents;
+
+const at = (value: unknown, path: string) => path.split('.').reduce<unknown>((found, key) => (found as Brief | undefined)?.[key], value);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const trimmed = (value: string | string[]) =>
+  Array.isArray(value) ? value.map((item) => item.trim()).filter(Boolean) : value.trim();
+
+export function readEdit(body: unknown, base: EditBase): { version: number; brief: Brief } | { fields: Fields } {
+  const fields: Fields = Object.create(null);
+  const input = isObject(body) ? body : {};
+  for (const key of Object.keys(input)) {
+    if (!['version', 'brief'].includes(key)) fields[key] = 'This field is not accepted.';
+  }
+  const { version } = input;
+  if (!isVersion(version)) fields.version = 'Reload the page and try again.';
+
+  const { brief, currency } = readBrief(input.brief, fields);
+  if (currency !== base.currency) fields['brief.budget.currency'] ??= `The currency of this client is ${base.currency}.`;
+  if (Object.keys(fields).length) return { fields };
+
+  // `clean` drops empty lists, so "none" is put back.
+  for (const path of MAY_BE_NONE) {
+    const sent = at(input.brief, path);
+    if (!Array.isArray(sent) || sent.length) continue;
+    const [section, key] = path.split('.') as [string, string];
+    brief[section] = { ...(brief[section] as Brief | undefined), [key]: [] };
+  }
+
+  const before = (base.brief?.sources ?? {}) as Record<string, unknown>;
+  const suggested = new Map(base.suggestions.map(({ field, value }) => [field, trimmed(value)]));
+  const sources = Object.fromEntries(
+    answers(brief).flatMap(([path, value]) => {
+      if (same(value, at(base.brief, path))) return Object.hasOwn(before, path) ? [[path, before[path]]] : [];
+      return [[path, same(value, suggested.get(path)) ? 'website' : 'staff']];
+    }),
+  );
+  return { version: version as number, brief: { ...brief, sources } };
+}
 
 /** The paths of the required answers a saved brief does not have yet. */
 export function missingAnswers(brief: Brief): string[] {
