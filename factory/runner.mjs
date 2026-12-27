@@ -11,7 +11,7 @@ import { IDEA_FLAGS, ideaNeedsYou, mergeNeedsYou, specNeedsYou } from './rules.m
 const MAX_ROUNDS = 2; // times work goes back to the builder before you are asked
 const MAX_OPEN = 3; // started items that are not finished
 const MAX_IDEAS = 10; // planner ideas waiting in the backlog
-const STEP_MINUTES = 45;
+const STEP_MINUTES = 75;
 
 // Claude Code ignores a repo's own hooks in folders you have not trusted, so the
 // guard is passed in directly, from your checkout rather than the agent's copy.
@@ -216,7 +216,7 @@ export class Runner {
 
   async check(item, cwd) {
     this.store.log(item.id, 'board', 'Running npm run check');
-    const { code, out, errors } = await this.run('npm', ['run', 'check'], { cwd, env: this.agentEnv(), minutes: 15, allowFail: true });
+    const { code, out, errors } = await this.run('npm', ['run', 'check'], { cwd, env: this.agentEnv(), minutes: 30, allowFail: true });
     await this.clean(cwd);
     this.store.log(item.id, 'board', code ? 'Checks failed' : 'Checks passed');
     return code ? `npm run check failed:\n${(out + errors).slice(-5000)}` : null;
