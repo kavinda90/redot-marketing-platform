@@ -18,8 +18,15 @@ begin
   if actor is not null and not exists (select from users where id::text = actor and role = 'owner' and active) then
     raise exception 'only an active owner can change staff';
   end if;
-  if removing and not exists (select from users where role = 'owner' and active and id <> old.id) then
-    raise exception 'there must be at least one active owner';
+  if removing then
+    -- Above read committed the check reads an old snapshot. Locking the other owners makes it fail
+    -- if one has changed since. Not done otherwise: two owners removing each other would deadlock.
+    if current_setting('transaction_isolation') in ('repeatable read', 'serializable') then
+      perform from users where role = 'owner' and active and id <> old.id for update;
+    end if;
+    if not exists (select from users where role = 'owner' and active and id <> old.id) then
+      raise exception 'there must be at least one active owner';
+    end if;
   end if;
   return new;
 end $$;
