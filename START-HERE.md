@@ -17,7 +17,7 @@ The app is a skeleton with staff sign-in and a health page. Also here: the dev a
    ```bash
    npm run setup
    ```
-   This installs packages, creates the `rmp_dev` and `rmp_test` databases, migrates `rmp_dev`, creates one database login per part of the app and writes the env file. Then run `npm run dev` and `npm run worker` in two terminals and open http://localhost:3000/health. To sign in, follow **Staff sign-in** below.
+   This installs packages, creates the `rmp_dev` and `rmp_test` databases, migrates `rmp_dev`, creates one database login per part of the app and writes the env file. Then run `npm run dev` and `npm run worker` in two terminals and open http://localhost:3000/health. The app answers only on this computer. To sign in, follow **Staff sign-in** below.
 
    The env file holds five variables. `WEB_DATABASE_URL`, `AGENT_DATABASE_URL`, `EXECUTOR_DATABASE_URL` and `QUEUE_DATABASE_URL` are the logins the app and worker use. `DATABASE_URL` is the database owner's, for migrations and Prisma tools only. It holds passwords: keep it private.
 

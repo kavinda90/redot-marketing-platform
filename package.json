@@ -7,9 +7,9 @@
   },
   "scripts": {
     "setup": "npm ci && node scripts/setup.mjs",
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
     "worker": "tsx src/worker/index.ts",
     "staff": "tsx scripts/staff.ts",
     "postinstall": "prisma generate",
