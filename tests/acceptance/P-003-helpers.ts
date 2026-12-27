@@ -312,7 +312,16 @@ export async function openTab(w: World, as: 'owner' | 'approver' | 'viewer'): Pr
       const gone = new Promise((resolve) => chrome.once('exit', resolve));
       chrome.kill('SIGKILL');
       await gone;
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      // Chrome's helper processes can outlive it briefly and still write here, so the delete may need repeating.
+      await until('Chrome to finish with its profile folder', 10_000, () => {
+        try {
+          rmSync(profile, { recursive: true, force: true });
+          return true;
+        } catch (error) {
+          if (['ENOTEMPTY', 'EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) return false;
+          throw error;
+        }
+      });
     },
   };
 }
