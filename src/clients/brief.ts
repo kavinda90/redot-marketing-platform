@@ -129,7 +129,8 @@ function isWebsite(value: unknown) {
 }
 
 export function readSubmission(body: unknown): { submission: Submission } | { fields: Fields } {
-  const fields: Fields = {};
+  // No prototype, so that a field sent as __proto__ is recorded like any other.
+  const fields: Fields = Object.create(null);
   const input = isObject(body) ? body : {};
   for (const key of Object.keys(input)) {
     if (!['submissionId', 'name', 'timezone', 'brief', 'pastPosts'].includes(key)) fields[key] = 'This field is not accepted.';
@@ -151,12 +152,19 @@ export function readSubmission(body: unknown): { submission: Submission } | { fi
   if (!isObject(cleaned)) fields.brief = 'Must be an object.';
   const business = isObject(brief.business) ? brief.business : {};
   const budget = isObject(brief.budget) ? brief.budget : {};
+  const goal = isObject(brief.goal) ? brief.goal : {};
   if (!isWebsite(business.website)) {
     fields['brief.business.website'] ??= 'Enter a web address starting with http:// or https://, with no user name or password.';
   }
   const currency = String(budget.currency ?? '');
   if (!currencies().includes(currency)) fields['brief.budget.currency'] ??= 'Choose a currency from the list.';
-  if (Number(budget.monthly_ads_cents) > LIMITS.cents) fields['brief.budget.monthly_ads_cents'] ??= 'This amount is too large.';
+  const amounts = {
+    'brief.budget.monthly_ads_cents': budget.monthly_ads_cents,
+    'brief.goal.value_per_result_cents': goal.value_per_result_cents,
+  };
+  for (const [path, cents] of Object.entries(amounts)) {
+    if (Number(cents) > LIMITS.cents) fields[path] ??= 'This amount is too large.';
+  }
 
   for (const error of errorsOf(brief)) {
     if (error.keyword !== 'required' && error.keyword !== 'if') fields[sentPath(brief, error.instancePath, origin)] ??= message(error);
