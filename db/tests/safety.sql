@@ -137,6 +137,18 @@ end $$;
 select pg_temp.must_fail('delete from audit_log', 'cannot be changed');
 do $$ begin assert (select count(*) from audit_log) > 5; end $$;
 
+-- Staff changes are audited without personal details, and an account link is cleared before it changes.
+update users set auth_issuer = 'https://issuer.test', auth_subject = 'sub-1' where role = 'viewer';
+select pg_temp.must_fail($$update users set auth_subject = 'sub-2' where role = 'viewer'$$, 'clear the account link');
+insert into sessions (token_hash, user_id, expires_at)
+values (sha256('t'), '00000000-0000-0000-0000-000000000002', now() + interval '1 hour');
+update users set auth_issuer = null, auth_subject = null where role = 'viewer';
+do $$ begin
+  assert (select count(*) from sessions) = 0, 'unlinking must end sessions';
+  assert (select count(*) from audit_log where subject = '00000000-0000-0000-0000-000000000002') = 3;
+  assert not exists (select from audit_log where detail::text ~ '(example\.com|issuer\.test|sub-1|Viewer)');
+end $$;
+
 -- Agents can propose and draft, and nothing more.
 do $$ begin
   execute format('grant usage on schema %s to rmp_agent, rmp_executor, rmp_queue', pg_my_temp_schema()::regnamespace);
@@ -151,6 +163,8 @@ select pg_temp.must_fail($$update clients set kill_switch = false$$, 'permission
 select pg_temp.must_fail($$update action_types set tier = 'auto'$$, 'permission denied');
 select pg_temp.must_fail($$select * from connections$$, 'permission denied');
 select pg_temp.must_fail($$select * from contacts$$, 'permission denied');
+select pg_temp.must_fail($$select * from public.sessions$$, 'permission denied for table sessions');
+select pg_temp.must_fail($$delete from public.sessions$$, 'permission denied for table sessions');
 reset role;
 
 -- The executor can carry out, not approve.
@@ -159,6 +173,8 @@ update actions set status = 'succeeded', external_id = 'x' where idempotency_key
 select pg_temp.must_fail($$insert into approvals (action_id, payload_hash, decision, decided_by) select id, payload_hash, 'approved', '00000000-0000-0000-0000-000000000001' from actions$$, 'permission denied');
 select pg_temp.must_fail($$update actions set status = 'executing' where idempotency_key = 'from-agent'$$, 'no matching human approval');
 select count(*) from sendable_contacts;
+select pg_temp.must_fail($$select * from public.sessions$$, 'permission denied for table sessions');
+select pg_temp.must_fail($$delete from public.sessions$$, 'permission denied for table sessions');
 reset role;
 
 -- The queue owns pgboss and may plant code there, so the web role must have no way to reach it.
@@ -177,6 +193,8 @@ select pg_temp.must_fail($$select * from public.contacts$$, 'permission denied')
 select pg_temp.must_fail($$select * from public.connections$$, 'permission denied');
 select pg_temp.must_fail($$insert into public.approvals (action_id, payload_hash, decision, decided_by) values (gen_random_uuid(), 'x', 'approved', '00000000-0000-0000-0000-000000000001')$$, 'permission denied');
 select pg_temp.must_fail($$update public.actions set status = 'approved'$$, 'permission denied');
+select pg_temp.must_fail($$select * from public.sessions$$, 'permission denied');
+select pg_temp.must_fail($$delete from public.sessions$$, 'permission denied');
 reset role;
 
 rollback;
