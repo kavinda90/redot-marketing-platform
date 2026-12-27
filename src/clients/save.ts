@@ -29,6 +29,8 @@ export async function saveClient(submission: Submission, userId: string): Promis
 
 /**
  * Adds the next version, unless the newest one is confirmed, already says this, or is not the one edited.
+ * The version right after the one edited already says this if its answers match: a resend can work out other
+ * sources, after another website reading.
  * The lock on the client row makes saves take turns. Confirming must take the same lock.
  */
 export async function saveBrief(clientId: string, version: number, brief: Record<string, unknown>) {
@@ -36,11 +38,12 @@ export async function saveBrief(clientId: string, version: number, brief: Record
   return client.$transaction(async (tx) => {
     await tx.$executeRaw`set local statement_timeout = '1200ms'`;
     await tx.$queryRaw`select 1 from clients where id = ${clientId}::uuid for no key update`;
-    const [newest] = await tx.$queryRaw<{ version: number; confirmed: boolean; same: boolean }[]>`
-      select version, confirmed_at is not null as confirmed, data = ${JSON.stringify(brief)}::jsonb as same
+    const [newest] = await tx.$queryRaw<{ version: number; confirmed: boolean; same: boolean; same_answers: boolean }[]>`
+      select version, confirmed_at is not null as confirmed, data = ${JSON.stringify(brief)}::jsonb as same,
+        data - 'sources' = ${JSON.stringify(brief)}::jsonb - 'sources' as same_answers
       from client_briefs where client_id = ${clientId}::uuid order by version desc limit 1`;
     if (newest?.confirmed) return { result: 'confirmed' as const };
-    if (newest?.same) return { result: 'unchanged' as const, version: newest.version };
+    if (newest?.same || (newest?.version === version + 1 && newest.same_answers)) return { result: 'unchanged' as const, version: newest.version };
     if (!newest || newest.version !== version) return { result: 'stale' as const };
     await tx.client_briefs.create({ data: { client_id: clientId, version: version + 1, data: brief as Prisma.InputJsonObject } });
     return { result: 'saved' as const, version: version + 1 };
