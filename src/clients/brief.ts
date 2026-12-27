@@ -54,6 +54,11 @@ function clean(value: unknown, node: Node, path: string, fields: Fields, origin:
     if (problem) fields[path] ??= problem;
     return text || undefined;
   }
+  // An object or list where one answer belongs goes no further: comparing or printing a deep one overflows the stack.
+  if (typeof value === 'object' && !node.properties && !node.items && !node.$ref) {
+    fields[path] ??= 'This value is not accepted.';
+    return undefined;
+  }
   if (Array.isArray(value)) {
     if (!node.items && !node.$ref) return value;
     const items = node.items ?? {};
@@ -62,7 +67,11 @@ function clean(value: unknown, node: Node, path: string, fields: Fields, origin:
       if (isObject(result)) origin.set(result, index);
       return result === undefined ? [] : [result];
     });
-    if (kept.length > LIMITS.items) fields[path] ??= `Must have at most ${LIMITS.items} items.`;
+    // A list over the limit is not validated: looking for repeats compares every pair and blocks the app.
+    if (kept.length > LIMITS.items) {
+      fields[path] ??= `Must have at most ${LIMITS.items} items.`;
+      return undefined;
+    }
     return kept.length ? kept : undefined;
   }
   if (isObject(value) && node.properties) {

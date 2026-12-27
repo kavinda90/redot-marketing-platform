@@ -67,7 +67,8 @@ export async function checkRole(token: string, minimum: Role): Promise<Person | 
       where s.token_hash = ${hash(token)} and s.expires_at > now() and u.active`;
   } catch {
     console.error('session check: the database did not answer');
-    return 'signed_out';
+    // Thrown, so that a caller cannot mistake it for signed out. The driver's message is left behind.
+    throw new Error('The session check could not reach the database.');
   }
   if (!person) return 'signed_out';
   return LEVELS[person.role] >= LEVELS[minimum] ? person : 'forbidden';
@@ -75,7 +76,9 @@ export async function checkRole(token: string, minimum: Role): Promise<Person | 
 
 /** For pages: returns the signed-in person, or redirects. Every page calls this itself. */
 export async function requireRole(minimum: Role): Promise<Person> {
-  const person = await checkRole((await cookies()).get(SESSION_COOKIE)?.value ?? '', minimum);
+  const token = (await cookies()).get(SESSION_COOKIE)?.value ?? '';
+  // A page that cannot check the session is refused like a signed-out one.
+  const person = await checkRole(token, minimum).catch(() => 'signed_out' as const);
   if (person === 'signed_out') redirect('/sign-in');
   if (person === 'forbidden') redirect('/?message=forbidden');
   return person;

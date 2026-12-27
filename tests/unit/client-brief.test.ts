@@ -20,6 +20,14 @@ describe('draft brief', () => {
     expect(Object.keys('fields' in read ? read.fields : {})).toEqual(['brief.offers.2.valid_until']);
   });
 
+  test('an object or list where one answer belongs is refused, however deep', () => {
+    const deep: unknown = JSON.parse('['.repeat(100_000) + ']'.repeat(100_000));
+    const read = readSubmission(request({ budget: { currency: deep, monthly_ads_cents: deep }, channels: { available: [{ a: 1 }] } }));
+    expect(Object.keys('fields' in read ? read.fields : {}).sort()).toEqual(
+      ['brief.budget.currency', 'brief.budget.monthly_ads_cents', 'brief.channels.available.0'],
+    );
+  });
+
   test('each answer inside an empty section is named as missing', () => {
     const missing = missingAnswers({ rules: { regulated_industry: true } });
     expect(missing).toEqual(expect.arrayContaining(['goal.deadline', 'audience.0.who', 'offers.0.name', 'rules.industry_rules']));

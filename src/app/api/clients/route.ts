@@ -3,7 +3,6 @@ import { settings } from '../../../auth/provider';
 import { SESSION_COOKIE, checkRole } from '../../../auth/session';
 import { readSubmission } from '../../../clients/brief';
 import { saveClient } from '../../../clients/save';
-import { db } from '../../../db';
 
 const MAX_BYTES = 1_048_576;
 const FAILED = 'The database did not answer, so this may not have been saved. It is safe to send it again.';
@@ -16,17 +15,14 @@ export async function POST(request: NextRequest) {
   // Another site can post here, but cannot send our Origin.
   if (!config || request.headers.get('origin') !== config.appUrl.origin) return reply(403, { message: 'This request was refused.' });
 
-  const person = await checkRole(request.cookies.get(SESSION_COOKIE)?.value ?? '', 'approver');
-  if (person === 'forbidden') return reply(403, { message: 'Your role does not allow that.' });
-  if (person === 'signed_out') {
-    // checkRole also says this when the database is down, which must not read as signed out.
-    try {
-      await (await db('web')).$queryRaw`select 1`;
-    } catch {
-      return reply(503, { message: FAILED });
-    }
-    return reply(401, { message: 'You are signed out. Sign in again in another tab, then send this again.' });
+  let person;
+  try {
+    person = await checkRole(request.cookies.get(SESSION_COOKIE)?.value ?? '', 'approver');
+  } catch {
+    return reply(503, { message: FAILED });
   }
+  if (person === 'forbidden') return reply(403, { message: 'Your role does not allow that.' });
+  if (person === 'signed_out') return reply(401, { message: 'You are signed out. Sign in again in another tab, then send this again.' });
 
   const length = request.headers.get('content-length');
   if (length === null) return reply(411, { message: 'The request must say how long it is.' });
