@@ -7,7 +7,7 @@ import { Prisma, type PrismaClient } from '../generated/prisma/client';
 import { config as defaultConfig, type Config } from './config';
 import { ModelNotCharged, type Model } from './model';
 
-export type AgentErrorCode = 'bad_request' | 'kill_switch' | 'cap_reached' | 'timeout' | 'model_error' | 'bad_output';
+export type AgentErrorCode = 'bad_request' | 'too_long' | 'kill_switch' | 'cap_reached' | 'timeout' | 'model_error' | 'bad_output';
 
 export class AgentError extends Error {
   constructor(readonly code: AgentErrorCode, message: string) {
@@ -75,8 +75,10 @@ async function prepare({ db, config = defaultConfig, promptDir = join(import.met
   if (!/^[a-z0-9-]+$/.test(agent) || !Object.hasOwn(config.agents, agent)) throw badRequest('Unknown agent');
   const settings = config.agents[agent];
   const price = Object.hasOwn(config.models, settings.model) ? config.models[settings.model] : undefined;
-  if (!price || !(price.inputCentsPerMillion > 0) || !(price.outputCentsPerMillion > 0)) {
-    throw badRequest('The model needs positive prices');
+  // Zero is accepted only on a model marked free, so a price left out by mistake is still refused.
+  const fits = (cents: number) => (price?.free === true ? cents === 0 : cents > 0);
+  if (!price || !fits(price.inputCentsPerMillion) || !fits(price.outputCentsPerMillion)) {
+    throw badRequest('The model needs positive prices, or zero prices and the free mark');
   }
   const prompt = await readFile(join(promptDir, `${agent}.md`)).catch(() => undefined);
   if (!prompt?.toString('utf8').trim()) throw badRequest('The prompt file is missing or empty');
@@ -211,6 +213,9 @@ export async function runAgent(deps: Deps, request: Request) {
   for (let attempt = 1; ; attempt += 1) {
     // Bytes safely overestimate tokens.
     const bytes = messages.reduce((n, m) => n + Buffer.byteLength(m.content), Buffer.byteLength(system));
+    if (price.maxPromptTokens !== undefined && bytes + 1000 > price.maxPromptTokens) {
+      throw new AgentError('too_long', 'The prompt is too long for the model');
+    }
     const reserved = costUnits(price, bytes + 1000, settings.maxOutputTokens);
     const runId = await reserve(db, run, request, reserved);
     const finish = (data: Prisma.agent_runsUpdateManyMutationInput) =>
@@ -220,7 +225,14 @@ export async function runAgent(deps: Deps, request: Request) {
     try {
       reply = await callModel(
         model,
-        { model: settings.model, system, messages: [...messages], schema: request.schema, maxOutputTokens: settings.maxOutputTokens },
+        {
+          model: settings.model,
+          system,
+          messages: [...messages],
+          schema: request.schema,
+          maxOutputTokens: settings.maxOutputTokens,
+          ...(settings.effort ? { effort: settings.effort } : {}),
+        },
         settings.timeoutMs,
       );
     } catch (error) {

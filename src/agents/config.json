@@ -1,4 +1,13 @@
 {
-  "models": {},
-  "agents": {}
+  "models": {
+    "claude-haiku-5-5": {
+      "provider": "anthropic",
+      "inputCentsPerMillion": 10,
+      "outputCentsPerMillion": 50,
+      "maxPromptTokens": 100000
+    }
+  },
+  "agents": {
+    "intake": { "model": "claude-haiku-5-5", "maxOutputTokens": 16000, "timeoutMs": 90000, "effort": "low" }
+  }
 }
