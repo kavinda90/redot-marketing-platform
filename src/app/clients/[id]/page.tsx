@@ -3,15 +3,14 @@ import { notFound } from 'next/navigation';
 import { suggestionsFor } from '../../../agents/intake';
 import { requireRole } from '../../../auth/session';
 import { answers, inWords, missingAnswers } from '../../../clients/brief';
+import { fromCents } from '../../../clients/money';
 import { readClient } from '../../../clients/save';
 import { intakeStatus } from '../../../intake-queue';
 
 function shown(path: string, value: unknown) {
-  if (Array.isArray(value)) return value.join(', ');
+  if (Array.isArray(value)) return value.length ? value.join(', ') : 'none';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
-  if (typeof value === 'number' && path.endsWith('_cents')) {
-    return `${Math.trunc(value / 100)}.${String(value % 100).padStart(2, '0')}`;
-  }
+  if (typeof value === 'number' && path.endsWith('_cents')) return fromCents(value);
   return String(value);
 }
 
@@ -24,6 +23,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   // The rest of the page works without the queue.
   const status = await intakeStatus(id).catch(() => 'unknown, because the job queue did not answer');
   const brief = Object.fromEntries(Object.entries(client.brief).filter(([key]) => key !== 'sources'));
+  const sources = (client.brief.sources ?? {}) as Record<string, string>;
   const missing = missingAnswers(client.brief);
   return (
     <main>
@@ -35,11 +35,17 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         Status: {client.status}. Timezone: {client.timezone}. Currency: {client.currency}.
       </p>
       <h2>Draft brief</h2>
+      {person.role !== 'viewer' && client.version && !client.confirmed && (
+        <p>
+          <Link href={`/clients/${id}/edit`}>Edit brief</Link>
+        </p>
+      )}
       <dl>
         {answers(brief).map(([path, value]) => (
           <div key={path}>
             <dt>{inWords(path)}</dt>
             <dd style={{ whiteSpace: 'pre-wrap' }}>{shown(path, value)}</dd>
+            {sources[path] && <dd>Source: {sources[path]}</dd>}
           </div>
         ))}
       </dl>
