@@ -238,7 +238,7 @@ test('criterion 6: Prisma stays at 7.3.0 and no new direct package names appear'
     expect(copiesOf(name).map(([, entry]) => entry.version), name).toEqual(['7.3.0']);
   }
   const allowed = {
-    dependencies: ['@prisma/adapter-pg', '@prisma/client', 'ajv', 'ajv-formats', 'next', 'pg-boss', 'react', 'react-dom', 'tsx'],
+    dependencies: ['@prisma/adapter-pg', '@prisma/client', 'ajv', 'ajv-formats', 'next', 'openid-client', 'pg-boss', 'react', 'react-dom', 'tsx'],
     devDependencies: ['@types/node', '@types/react', '@types/react-dom', 'eslint', 'eslint-config-next', 'prisma', 'typescript', 'vitest'],
   };
   expect(Object.keys(dependencies).filter((name) => !allowed.dependencies.includes(name))).toEqual([]);

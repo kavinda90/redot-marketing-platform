@@ -2,7 +2,7 @@
 
 Starter repo for the Redot marketing platform. You submit a client; strategist agents plan the campaigns; you approve; the platform publishes, sends and reports.
 
-The app is a skeleton with one health page. Also here: the dev agents, a board to run them from, their guardrails, the database schema with its safety rules, the spec and a starting backlog.
+The app is a skeleton with staff sign-in and a health page. Also here: the dev agents, a board to run them from, their guardrails, the database schema with its safety rules, the spec and a starting backlog.
 
 ## Set up (about 30 minutes)
 
@@ -17,7 +17,7 @@ The app is a skeleton with one health page. Also here: the dev agents, a board t
    ```bash
    npm run setup
    ```
-   This installs packages, creates the `rmp_dev` and `rmp_test` databases, migrates `rmp_dev`, creates one database login per part of the app and writes the env file. Then run `npm run dev` and `npm run worker` in two terminals and open http://localhost:3000/health. For local use only until staff sign-in exists.
+   This installs packages, creates the `rmp_dev` and `rmp_test` databases, migrates `rmp_dev`, creates one database login per part of the app and writes the env file. Then run `npm run dev` and `npm run worker` in two terminals and open http://localhost:3000/health. To sign in, follow **Staff sign-in** below.
 
    The env file holds five variables. `WEB_DATABASE_URL`, `AGENT_DATABASE_URL`, `EXECUTOR_DATABASE_URL` and `QUEUE_DATABASE_URL` are the logins the app and worker use. `DATABASE_URL` is the database owner's, for migrations and Prisma tools only. It holds passwords: keep it private.
 
@@ -29,6 +29,32 @@ The app is a skeleton with one health page. Also here: the dev agents, a board t
    ```
 5. Read `docs/spec.md` and `docs/policy.md`. Change anything you disagree with now, while it is cheap.
 6. Start the applications in `docs/access-checklist.md`. They depend on other companies, so start them first.
+
+## Staff sign-in
+
+Staff sign in with their Zoho work account. Only an active person you have added gets in.
+
+1. In [Zoho's API console](https://api-console.zoho.com) (US data centre), add a client of type **Server-based Applications**. Set the homepage URL to the app's address and the authorised redirect URI to `<APP_URL>/auth/callback`, for example `http://localhost:3000/auth/callback`.
+2. Add these to the env file yourself (setup does not write them):
+
+   | Variable | Value |
+   |---|---|
+   | `APP_URL` | The address people open, such as `http://localhost:3000` |
+   | `AUTH_CLIENT_ID` | From the Zoho client |
+   | `AUTH_CLIENT_SECRET` | From the Zoho client. Keep it private |
+   | `AUTH_EMAIL_DOMAIN` | `redot.global` |
+   | `AUTH_ISSUER` | Optional. Defaults to `https://accounts.zoho.com` |
+
+3. Add the first owner, then restart the app:
+   ```bash
+   npm run staff -- add --email you@redot.global --name "Your Name" --role owner
+   ```
+
+The same command manages everyone else: `role`, `deactivate`, `activate` and `unlink`, each with `--email`. Roles are `owner`, `approver` and `viewer`.
+
+- **Deactivate leavers at once.** Closing their Zoho mailbox is not enough: a session here lasts until they are deactivated or 12 hours have passed.
+- The first sign-in ties the person to that Zoho account. Use `unlink` only when you know why their account changed, such as a mailbox that was made again. The next account to sign in with that address is then accepted.
+- **Before launch, complete a real Zoho sign-in yourself.** Then check the app's log. `sign-in: the ID token had no nonce` means Zoho does not return one; sign-in still works, protected by state and PKCE. If you are turned away, the line starting `sign-in refused:` or `sign-in failed` gives the reason.
 
 ## Daily use
 
