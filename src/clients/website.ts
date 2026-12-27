@@ -109,25 +109,34 @@ async function fetchPage(start: string, deps: Deps, signal: AbortSignal) {
   }
 }
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', commat: '@', period: '.', shy: '' };
+
+// Tags that a browser shows with no space around them, and custom elements. Every other tag separates words.
+const INLINE =
+  /^<\/?(?:a|abbr|acronym|b|bdi|bdo|big|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|nobr|q|s|samp|small|span|strike|strong|sub|sup|time|tt|u|var|wbr|[a-z][\w.]*-[\w.-]*)(?![\w-])/i;
 
 // Every pattern here is linear: a page is outside text, and backtracking over 2 MB would stall the worker.
 function visibleText(html: string) {
   return html
-    .replace(/<!--[\s\S]*?(?:-->|$)|<(script|style)(?![\w-])[\s\S]*?(?:<\/\1(?![\w-])[^<>]*>|$)/gi, ' ')
-    .replace(/<[a-z!/?][^<>]*>/gi, ' ')
+    .replace(/<!--[\s\S]*?(?:-->|$)|<(script|style)(?![\w-])[\s\S]*?(?:<\/\1(?![\w-])[^<>]*>|$)/gi, (hidden) =>
+      hidden.startsWith('<!') ? '' : ' ',
+    )
+    .replace(/<[a-z!/?][^<>]*>/gi, (tag) => (INLINE.test(tag) ? '' : ' '))
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, name: string) => {
       if (name[0] !== '#') return ENTITIES[name.toLowerCase()] ?? entity;
       const code = Number(name[1]?.toLowerCase() === 'x' ? `0${name.slice(1)}` : name.slice(1));
       return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
     })
-    .replace(/[\0\p{Surrogate}]/gu, '')
+    // Also characters that are not seen but would split a word: soft hyphen, zero-width space and joiner.
+    .replace(/[\0\p{Surrogate}\u00ad\u200b\u2060\ufeff]/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 // The lookbehind makes a match start only at the beginning of a run, which keeps this linear.
-const EMAIL = /(?<![\p{L}\p{N}._%+'-])[\p{L}\p{N}._%+'-]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu;
+// Letters include their combining marks (\p{M}) and joiners, as many scripts and decomposed accents need them.
+const EMAIL =
+  /(?<![\p{L}\p{M}\p{N}\p{Join_C}._%+'-])[\p{L}\p{M}\p{N}\p{Join_C}._%+'-]+@(?:[\p{L}\p{M}\p{N}\p{Join_C}-]+\.)+\p{L}[\p{L}\p{M}\p{Join_C}]+/gu;
 
 export const hideEmails = (text: string) => text.replace(EMAIL, '[email]');
 

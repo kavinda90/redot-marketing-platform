@@ -21,6 +21,20 @@ describe('website text', () => {
     expect(text).toContain('Fish & chips AB &#99999999; [email]');
   });
 
+  test('comments and inline tags do not split words, other tags do', async () => {
+    const { text } = await read(`<p>${filler}</p><p>Sour<!-- -->dough <b>ry</b>e<br>oat</p><div>spelt</div>rice`);
+    expect(text).toContain('Sourdough rye oat spelt rice');
+  });
+
+  test.each([
+    'अनिल@acme.test',
+    'anil@उदाहरण.भारत',
+    'ze&shy;d&#x200B;@acme&period;test',
+    '<my-name>zed</my-name>@acme.test',
+  ])('no part of %s is left', async (address) => {
+    expect((await read(`<p>${filler}</p><p>Mail ${address} today</p>`)).text).toContain('Mail [email] today');
+  });
+
   test('an unclosed script or comment hides the rest of the page', async () => {
     expect((await read(`<p>${filler}</p><script>hidden`)).text).not.toContain('hidden');
     expect((await read(`<p>${filler}</p><!-- hidden`)).text).not.toContain('hidden');
@@ -29,6 +43,8 @@ describe('website text', () => {
   test('a long run without an address is handled quickly', () => {
     const began = Date.now();
     hideEmails('a'.repeat(1_000_000));
+    hideEmails('e\u0301'.repeat(500_000));
+    hideEmails(`a@${'a.'.repeat(500_000)}`);
     expect(Date.now() - began).toBeLessThan(1_000);
   });
 
