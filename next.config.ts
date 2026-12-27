@@ -9,6 +9,8 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false },
   outputFileTracingRoot: root,
   turbopack: { root },
+  // The dev server's request log prints whole URLs, and the sign-in callback's holds the code and state.
+  logging: { incomingRequests: { ignore: [/^\/auth\//] } },
 };
 
 export default config;
