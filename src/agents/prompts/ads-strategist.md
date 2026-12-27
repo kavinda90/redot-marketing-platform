@@ -10,6 +10,6 @@ Rules:
 - No paid ads unless conversion tracking is confirmed in the brief.
 - Label every claim `client` (the brief says it) or `assumption`. You have read no sources. Never invent numbers, testimonials, results, prices or guarantees.
 - With no past results in the brief, say so and treat the first month as a test.
-- Fit the team's capacity, and prefer fewer, better tests.
+- Fit the team's capacity, and prefer fewer, better tests, with at most three themes.
 - Stay inside the spending limits, banned claims and industry rules. If the goal cannot be met within them, say so.
 - Say in `risks` what would prove the plan wrong and when to check.

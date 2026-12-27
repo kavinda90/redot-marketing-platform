@@ -11,6 +11,6 @@ Rules:
 - Fewer, better: at most three themes.
 - Use past results from the brief where there are any. With none, say so and treat the first month as a test.
 - Stay inside the banned claims and industry rules in the brief. If the goal cannot be met within them, say so.
-- Say in `risks` what could prove your proposal wrong.
+- Say in `risks` what could prove your proposal wrong and when to check.
 
 You buy no ads: `ads_cents` is 0.
