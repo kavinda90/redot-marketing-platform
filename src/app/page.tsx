@@ -14,6 +14,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <p>
         <Link href="/clients">Clients</Link>
       </p>
+      {person.role === 'owner' && (
+        <p>
+          <Link href="/staff">Staff</Link>
+        </p>
+      )}
       <form method="post" action="/auth/sign-out">
         <button type="submit">Sign out</button>
       </form>
