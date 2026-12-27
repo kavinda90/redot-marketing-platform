@@ -5,6 +5,7 @@ export type Model = (call: {
   messages: { role: 'user' | 'assistant'; content: string }[];
   schema: object;
   maxOutputTokens: number;
+  effort?: string;
   signal: AbortSignal;
 }) => Promise<{ text: string; inputTokens: number; outputTokens: number }>;
 

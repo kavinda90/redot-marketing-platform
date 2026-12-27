@@ -229,13 +229,15 @@ test('criterion 5: prisma, mysql2, valibot, chevrotain and lodash are not runtim
   for (const name of ['prisma', 'mysql2', 'valibot', 'chevrotain', 'lodash']) expect(runtime).not.toContain(name);
 });
 
-test('criterion 6: Prisma stays at 7.3.0 and no new direct package names appear', () => {
+test('criterion 6 (P-023 criterion 1): Prisma is one exact version from 7.10.1 to below 8, and no new direct package names appear', () => {
   const { dependencies, devDependencies } = manifest();
-  expect(dependencies['@prisma/client']).toBe('7.3.0');
-  expect(dependencies['@prisma/adapter-pg']).toBe('7.3.0');
-  expect(devDependencies.prisma).toBe('7.3.0');
+  const prisma = devDependencies.prisma!;
+  expect(prisma).toMatch(/^7\.\d+\.\d+$/);
+  expect(compare(prisma, '7.10.1'), `prisma ${prisma} is below 7.10.1`).toBeGreaterThanOrEqual(0);
+  expect(dependencies['@prisma/client']).toBe(prisma);
+  expect(dependencies['@prisma/adapter-pg']).toBe(prisma);
   for (const name of ['prisma', '@prisma/client', '@prisma/adapter-pg']) {
-    expect(copiesOf(name).map(([, entry]) => entry.version), name).toEqual(['7.3.0']);
+    expect(copiesOf(name).map(([, entry]) => entry.version), name).toEqual([prisma]);
   }
   const allowed = {
     dependencies: ['@prisma/adapter-pg', '@prisma/client', 'ajv', 'ajv-formats', 'next', 'openid-client', 'pg-boss', 'react', 'react-dom', 'tsx'],

@@ -43,5 +43,10 @@ export async function readClient(id: string) {
     orderBy: { title: 'asc' },
     select: { id: true, body: true },
   });
-  return { ...found, brief: (brief?.data ?? {}) as Record<string, unknown>, posts };
+  const intake = await client.agent_runs.findFirst({
+    where: { client_id: id, agent: 'intake', status: 'done' },
+    orderBy: { created_at: 'desc' },
+    select: { input: true, output: true },
+  });
+  return { ...found, intake, brief: (brief?.data ?? {}) as Record<string, unknown>, posts };
 }
