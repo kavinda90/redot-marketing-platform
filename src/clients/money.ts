@@ -6,3 +6,6 @@ export function toCents(amount: string): number | string {
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   return sign ? -cents : cents;
 }
+
+/** 1250 is "12.50". */
+export const fromCents = (cents: number) => `${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;

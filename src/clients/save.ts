@@ -1,7 +1,8 @@
-// Saving a submitted client, and reading clients back.
+// Saving a submitted client and edits to its brief, and reading clients back.
+import { suggestionsFor } from '../agents/intake';
 import { db } from '../db';
 import type { Prisma } from '../generated/prisma/client';
-import type { Submission } from './brief';
+import { isVersion, type EditBase, type Submission } from './brief';
 
 /** All or nothing. False when this submission id was saved before; nothing is changed then. */
 export async function saveClient(submission: Submission, userId: string): Promise<boolean> {
@@ -26,6 +27,41 @@ export async function saveClient(submission: Submission, userId: string): Promis
   });
 }
 
+/**
+ * Adds the next version, unless the newest one is confirmed, already says this, or is not the one edited.
+ * The version right after the one edited already says this if its answers match: a resend can work out other
+ * sources, after another website reading.
+ * The lock on the client row makes saves take turns. Confirming must take the same lock.
+ */
+export async function saveBrief(clientId: string, version: number, brief: Record<string, unknown>) {
+  const client = await db('web');
+  return client.$transaction(async (tx) => {
+    await tx.$executeRaw`set local statement_timeout = '1200ms'`;
+    await tx.$queryRaw`select 1 from clients where id = ${clientId}::uuid for no key update`;
+    const [newest] = await tx.$queryRaw<{ version: number; confirmed: boolean; same: boolean; same_answers: boolean }[]>`
+      select version, confirmed_at is not null as confirmed, data = ${JSON.stringify(brief)}::jsonb as same,
+        data - 'sources' = ${JSON.stringify(brief)}::jsonb - 'sources' as same_answers
+      from client_briefs where client_id = ${clientId}::uuid order by version desc limit 1`;
+    if (newest?.confirmed) return { result: 'confirmed' as const };
+    if (newest?.same || (newest?.version === version + 1 && newest.same_answers)) return { result: 'unchanged' as const, version: newest.version };
+    if (!newest || newest.version !== version) return { result: 'stale' as const };
+    await tx.client_briefs.create({ data: { client_id: clientId, version: version + 1, data: brief as Prisma.InputJsonObject } });
+    return { result: 'saved' as const, version: version + 1 };
+  });
+}
+
+/** What `readEdit` compares an edit with. Null for an unknown client. */
+export async function readEditBase(id: string, version: unknown): Promise<EditBase | null> {
+  const found = await readClient(id);
+  if (!found) return null;
+  const client = await db('web');
+  const row = isVersion(version)
+    ? await client.client_briefs.findUnique({ where: { client_id_version: { client_id: id, version } }, select: { data: true } })
+    : null;
+  const brief = row?.data as Record<string, unknown> | undefined;
+  return { currency: found.currency, brief, suggestions: brief ? suggestionsFor(brief, found.intake) : [] };
+}
+
 export async function listClients() {
   const client = await db('web');
   return client.clients.findMany({ select: { id: true, name: true, status: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
@@ -37,7 +73,9 @@ export async function readClient(id: string) {
   const client = await db('web');
   const found = await client.clients.findUnique({ where: { id }, select: { name: true, status: true, timezone: true, currency: true } });
   if (!found) return null;
-  const brief = await client.client_briefs.findFirst({ where: { client_id: id }, orderBy: { version: 'desc' }, select: { data: true } });
+  const brief = await client.client_briefs.findFirst({ where: { client_id: id }, orderBy: { version: 'desc' },
+    select: { data: true, version: true, confirmed_at: true },
+  });
   const posts = await client.client_assets.findMany({
     where: { client_id: id, kind: 'past_post' },
     orderBy: { title: 'asc' },
@@ -48,5 +86,12 @@ export async function readClient(id: string) {
     orderBy: { created_at: 'desc' },
     select: { input: true, output: true },
   });
-  return { ...found, intake, brief: (brief?.data ?? {}) as Record<string, unknown>, posts };
+  return {
+    ...found,
+    intake,
+    brief: (brief?.data ?? {}) as Record<string, unknown>,
+    version: brief?.version,
+    confirmed: Boolean(brief?.confirmed_at),
+    posts,
+  };
 }
