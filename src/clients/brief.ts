@@ -188,6 +188,9 @@ export function readSubmission(body: unknown): { submission: Submission } | { fi
   return { submission: { id, name, timezone, currency, brief: { ...brief, sources }, pastPosts } };
 }
 
+/** Whether a saved brief matches its schema, so that it can be planned from. */
+export const isComplete = (brief: unknown) => errorsOf(brief).length === 0;
+
 /** The paths of the required answers a saved brief does not have yet. */
 export function missingAnswers(brief: Brief): string[] {
   // Empty sections are filled in, so that each answer inside them is named.
