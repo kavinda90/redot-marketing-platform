@@ -54,3 +54,13 @@ Rerun and compare scores whenever a prompt or model changes. Do not ship a chang
 ## Models
 
 The model name is set per agent in config, never in code. Start with a strong model for the lead strategist and critic and a cheaper one for writers and intake. Change them based on test scores and cost.
+
+The owner's starting choices, with prices in US dollars per million tokens (input / output), checked on Anthropic's pricing page on 2026-12-27:
+
+| Agent | Model | Price |
+|---|---|---|
+| Intake | `claude-haiku-5-5` | 0.10 / 0.50 for prompts up to 100,000 tokens; 0.50 / 2.50 above |
+| Lead strategist, critic | `claude-opus-5-6` | 4 / 20 |
+| All other agents | `claude-sonnet-5-6` | 2 / 10 |
+
+Each model in config names its `provider`. Changing provider is a config change plus one adapter in `src/agents/providers.ts`.

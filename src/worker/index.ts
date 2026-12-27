@@ -1,7 +1,11 @@
 import { existsSync } from 'node:fs';
 import { PgBoss } from 'pg-boss';
-import { open } from '../db';
+import { runIntake } from '../agents/intake';
+import { agentProblem, configuredModel } from '../agents/providers';
+import { readWebsite } from '../clients/website';
+import { db, open } from '../db';
 import { HEARTBEAT_QUEUE } from '../heartbeat';
+import { INTAKE_OPTIONS, INTAKE_QUEUE } from '../intake-queue';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -30,6 +34,18 @@ try {
   await boss.work(HEARTBEAT_QUEUE, async () => {});
   await boss.schedule(HEARTBEAT_QUEUE, '* * * * *');
   await boss.send(HEARTBEAT_QUEUE);
+  await boss.createQueue(INTAKE_QUEUE, INTAKE_OPTIONS);
+  const model = configuredModel();
+  await boss.work<{ clientId: string }>(INTAKE_QUEUE, async ([job]) => {
+    try {
+      const deps = { db: await db('agent'), model, problem: agentProblem('intake'), readWebsite };
+      return await runIntake(deps, job!.data.clientId);
+    } catch {
+      // pg-boss saves a thrown error with the job, and a database error can quote client data.
+      console.error('intake: the job failed');
+      throw new Error('intake failed');
+    }
+  });
   console.log('Worker started.');
 } catch (error) {
   // Stopping closes pg-boss under the calls above, so they fail. stop() does the exit then.

@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { suggestionsFor } from '../../../agents/intake';
 import { requireRole } from '../../../auth/session';
 import { answers, inWords, missingAnswers } from '../../../clients/brief';
 import { readClient } from '../../../clients/save';
+import { intakeStatus } from '../../../intake-queue';
 
 function shown(path: string, value: unknown) {
   if (Array.isArray(value)) return value.join(', ');
@@ -14,9 +16,13 @@ function shown(path: string, value: unknown) {
 }
 
 export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole('viewer');
-  const client = await readClient((await params).id);
+  const person = await requireRole('viewer');
+  const { id } = await params;
+  const client = await readClient(id);
   if (!client) notFound();
+  const suggestions = suggestionsFor(client.brief, client.intake);
+  // The rest of the page works without the queue.
+  const status = await intakeStatus(id).catch(() => 'unknown, because the job queue did not answer');
   const brief = Object.fromEntries(Object.entries(client.brief).filter(([key]) => key !== 'sources'));
   const missing = missingAnswers(client.brief);
   return (
@@ -37,11 +43,33 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           </div>
         ))}
       </dl>
+      <h2>Suggestions</h2>
+      {person.role !== 'viewer' && (
+        <form method="post" action={`/api/clients/${id}/intake`}>
+          <button type="submit">Read the website</button>
+        </form>
+      )}
+      {status && <p>Latest reading: {status}.</p>}
+      {suggestions.length === 0 && <p>No suggestions to show.</p>}
+      <dl>
+        {suggestions.map(({ field, value, quote }) => (
+          <div key={field}>
+            <dt>{inWords(field)}</dt>
+            <dd style={{ whiteSpace: 'pre-wrap' }}>{shown(field, value)}</dd>
+            <dd>
+              Source: website. Quote: <q>{quote}</q>
+            </dd>
+          </div>
+        ))}
+      </dl>
       <h2>Missing required answers</h2>
       {missing.length === 0 && <p>Nothing is missing.</p>}
       <ul>
         {missing.map((path) => (
-          <li key={path}>{inWords(path)}</li>
+          <li key={path}>
+            {inWords(path)}
+            {suggestions.some((s) => s.field === path) && ' (suggestion to check)'}
+          </li>
         ))}
       </ul>
       <h2>Past posts</h2>

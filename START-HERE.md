@@ -56,6 +56,15 @@ The same command manages everyone else: `role`, `deactivate`, `activate` and `un
 - The first sign-in ties the person to that Zoho account. Use `unlink` only when you know why their account changed, such as a mailbox that was made again. The next account to sign in with that address is then accepted.
 - **Before launch, complete a real Zoho sign-in yourself.** Then check the app's log. `sign-in: the ID token had no nonce` means Zoho does not return one; sign-in still works, protected by state and PKCE. If you are turned away, the line starting `sign-in refused:` or `sign-in failed` gives the reason.
 
+## AI provider
+
+The intake agent suggests brief answers from a client's website. The worker needs a key to call Anthropic.
+
+1. Create a separate Anthropic API account for this app and set a monthly spending cap on it.
+2. Add the key to the env file as `MARKETING_ANTHROPIC_API_KEY`, then restart the worker. Do not use the name `ANTHROPIC_API_KEY`: Claude Code reads that one and would bill the dev agents to this account.
+
+**Page text and brief answers are sent to whichever provider is configured** in `src/agents/config.json`, today Anthropic. Email addresses are replaced with `[email]` first.
+
 ## Daily use
 
 ```bash
