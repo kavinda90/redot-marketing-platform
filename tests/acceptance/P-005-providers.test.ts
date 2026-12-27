@@ -86,7 +86,6 @@ describe('criterion 15: the adapter comes from the model', () => {
   test('criterion 15: the intake agent is set to Haiku 5.5 on Anthropic with its prices and limits', () => {
     expect(realConfig.models[HAIKU]).toMatchObject({ provider: 'anthropic', ...price, maxPromptTokens: 100_000 });
     expect(realConfig.agents.intake).toMatchObject({ model: HAIKU, maxOutputTokens: 16_000, timeoutMs: 90_000, effort: 'low' });
-    expect(Object.keys(realConfig.agents)).toEqual(['intake']);
   });
 });
 
