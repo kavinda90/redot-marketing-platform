@@ -149,6 +149,16 @@ do $$ begin
   assert not exists (select from audit_log where detail::text ~ '(example\.com|issuer\.test|sub-1|Viewer)');
 end $$;
 
+-- A new client is submitted by an active owner or approver, and audited with ids only.
+select pg_temp.must_fail($$insert into clients (name, timezone, currency, created_by)
+  values ('Client C', 'UTC', 'CAD', '00000000-0000-0000-0000-000000000002')$$, 'owner or approver');
+insert into clients (id, name, timezone, currency, created_by) values
+  ('00000000-0000-0000-0000-00000000000c', 'Client C', 'UTC', 'CAD', '00000000-0000-0000-0000-000000000001');
+do $$ begin
+  assert (select detail from audit_log where event = 'client.submitted' and client_id = '00000000-0000-0000-0000-00000000000c')
+    = '{"by":"00000000-0000-0000-0000-000000000001"}';
+end $$;
+
 -- Agents can propose and draft, and nothing more.
 do $$ begin
   execute format('grant usage on schema %s to rmp_agent, rmp_executor, rmp_queue', pg_my_temp_schema()::regnamespace);
