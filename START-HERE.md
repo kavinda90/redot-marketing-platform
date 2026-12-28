@@ -50,11 +50,17 @@ Staff sign in with their Zoho work account. Only an active person you have added
    npm run staff -- add --email you@redot.global --name "Your Name" --role owner
    ```
 
-The same command manages everyone else: `role`, `deactivate`, `activate` and `unlink`, each with `--email`. Roles are `owner`, `approver` and `viewer`.
+Day to day, an owner manages everyone else on the **Staff** page (`/staff`): add, change role, deactivate and reactivate. The audit log records which owner made each change. Roles are `owner`, `approver` and `viewer`.
+
+The command is for the first owner, unlinking and recovery: `add`, `role`, `deactivate`, `activate` and `unlink`, each with `--email`. There is always at least one active owner: neither the page nor the command can remove the last one.
 
 - **Deactivate leavers at once.** Closing their Zoho mailbox is not enough: a session here lasts until they are deactivated or 12 hours have passed.
 - The first sign-in ties the person to that Zoho account. Use `unlink` only when you know why their account changed, such as a mailbox that was made again. The next account to sign in with that address is then accepted.
 - **Before launch, complete a real Zoho sign-in yourself.** Then check the app's log. `sign-in: the ID token had no nonce` means Zoho does not return one; sign-in still works, protected by state and PKCE. If you are turned away, the line starting `sign-in refused:` or `sign-in failed` gives the reason.
+
+## Staging
+
+To put a test copy online for staff, with made-up clients only, follow [docs/staging.md](docs/staging.md).
 
 ## AI provider
 
@@ -104,7 +110,7 @@ For the first few items, turn off **Merge low-risk work without asking** in Sett
 | Path | What |
 |---|---|
 | `CLAUDE.md` | Rules every dev agent follows |
-| `.claude/agents/` | The four dev agents |
+| `.claude/agents/` | The five dev agents |
 | `factory/` | The board and the runner behind it |
 | `.claude/hooks/guard.mjs` | Keeps each agent in its own files |
 | `docs/spec.md` | What version 1 does |

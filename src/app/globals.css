@@ -1,0 +1,133 @@
+/* The Workbench look. See docs/design.md. */
+:root {
+  --text: #1f1f1f;
+  --quiet: #555555;
+  --main: #d3141c;
+  --wrong: #b3141b;
+  --todo: #fdecec;
+  --todo-rule: #efc4c6;
+  --card: #cfcfcf;
+  --rule: #e2e2e2;
+  --quote: #f3f3f3;
+  --field: #767676;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #ffffff;
+  color: var(--text);
+  font: 16px/1.5 var(--font-inter), sans-serif;
+  overflow-wrap: anywhere;
+}
+h1, h2, h3 { font-family: var(--font-poppins), sans-serif; font-weight: 600; line-height: 1.25; }
+h1 { font-size: 28px; margin: 0 0 8px; }
+h2 { font-size: 18px; margin: 24px 0 12px; }
+h3 { font-size: 16px; margin: 20px 0 4px; }
+a { color: inherit; text-decoration: underline; }
+:focus-visible { outline: 3px solid #1f6feb; outline-offset: 2px; }
+main { display: block; min-width: 0; padding: 16px; }
+.small { font-size: 13px; color: var(--quiet); }
+.wrong { color: var(--wrong); }
+
+button, .button, input, select, textarea {
+  font: inherit;
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text);
+  padding: 8px 12px;
+}
+input[type='checkbox'], input[type='radio'] { min-height: 0; }
+textarea { display: block; width: 100%; }
+fieldset { min-width: 0; border: 1px solid var(--card); border-radius: 8px; }
+button, .button { cursor: pointer; font-weight: 500; }
+button:disabled { cursor: default; opacity: 0.6; }
+.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.button.primary { background: var(--main); border-color: var(--main); color: #ffffff; }
+
+table { border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--rule); }
+
+/* The menu: a top bar on a narrow screen, a column from 760 px. */
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 8px; top: 8px; z-index: 1; padding: 8px 12px; background: #ffffff; }
+.side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--text);
+  color: #ffffff;
+}
+.logo { display: inline-block; }
+.logo img { display: block; }
+.side button { background: transparent; border-color: #ffffff; color: #ffffff; }
+.menu { display: none; flex-direction: column; flex-basis: 100%; min-width: 0; gap: 4px; }
+.menu-button[aria-expanded='true'] ~ .menu { display: flex; }
+.menu > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-left: 3px solid transparent;
+  text-decoration: none;
+}
+.menu > a[aria-current] { background: #3a3a3a; border-left-color: #ffffff; }
+.who { padding: 12px; }
+.who p { margin: 0; }
+.who .small { color: #cfcfcf; }
+.who form { margin-top: 8px; }
+
+/* Parts. */
+.title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.title h1 { min-width: 0; margin: 0; }
+.title .button { width: 100%; }
+.panel { border: 1px solid var(--card); border-radius: 12px; padding: 16px; margin-top: 16px; }
+.panel h2 { margin-top: 0; }
+.panel p { margin: 8px 0; }
+.panel.todo { background: var(--todo); border-color: var(--todo-rule); }
+progress { display: block; width: 100%; height: 8px; appearance: none; border: 1px solid var(--field); background: #ffffff; }
+progress::-webkit-progress-bar { background: #ffffff; }
+progress::-webkit-progress-value { background: var(--text); }
+progress::-moz-progress-bar { background: var(--text); }
+.rows { list-style: none; padding: 0; }
+.rows li { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.todo .rows li { border-color: var(--todo-rule); }
+.rows .small { margin-left: 8px; }
+.record { margin: 0; }
+.record > div { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.record dt { color: var(--quiet); }
+.record dd { margin: 0; font-weight: 500; white-space: pre-wrap; }
+.record dd.small { font-weight: 400; }
+.post { white-space: pre-wrap; background: var(--quote); border-radius: 8px; padding: 12px; }
+
+/* The client page: what needs doing comes first in the HTML, and from 1000 px sits to the right. */
+.columns { display: flex; flex-direction: column; gap: 8px; }
+.columns > div { min-width: 0; }
+
+@media (min-width: 760px) {
+  body { font-size: 15px; }
+  h1 { font-size: 32px; }
+  main { padding: 32px; }
+  .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; min-height: 100vh; }
+  .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; padding: 16px 12px; }
+  .logo { align-self: flex-start; margin: 0 12px 16px; }
+  .side .menu-button { display: none; }
+  .menu { display: flex; flex: 1 0 auto; flex-basis: auto; }
+  .who { margin-top: auto; }
+  .title .button { width: auto; }
+  .wide-record > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 16px; }
+  .wide-record dt { grid-row: span 2; }
+  .wide-record dd { grid-column: 2; }
+}
+
+@media (min-width: 1000px) {
+  .columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 32px; }
+  .columns > .todo-column { grid-column: 2; grid-row: 1; }
+  .columns > .record-column { grid-column: 1; grid-row: 1; }
+}

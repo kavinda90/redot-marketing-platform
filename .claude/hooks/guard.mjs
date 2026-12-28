@@ -9,8 +9,9 @@ const PROTECTED = ['.claude/', '.github/', '.env', 'secrets/', 'docs/policy.md']
 
 const ROLES = {
   planner: { allow: ['docs/specs/'], deny: [] },
+  designer: { allow: ['docs/specs/', 'docs/design.md'], deny: [] },
   tester: { allow: ['tests/'], deny: ['tests/guard.', 'tests/factory.'] },
-  builder: { deny: ['tests/acceptance/', 'tests/guard.', 'tests/factory.', 'docs/specs/', 'factory/'] },
+  builder: { deny: ['tests/acceptance/', 'tests/guard.', 'tests/factory.', 'docs/specs/', 'docs/design.md', 'factory/'] },
   reviewer: { allow: [], deny: [] },
 };
 

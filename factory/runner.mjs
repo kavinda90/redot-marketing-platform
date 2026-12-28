@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { whyBlocked } from '../.claude/hooks/guard.mjs';
-import { IDEA_FLAGS, ideaNeedsYou, mergeNeedsYou, specNeedsYou } from './rules.mjs';
+import { IDEA_FLAGS, ideaNeedsYou, mergeNeedsYou, showsScreen, specNeedsYou } from './rules.mjs';
 
 const MAX_ROUNDS = 2; // times work goes back to the builder before you are asked
 const MAX_OPEN = 3; // started items that are not finished
@@ -32,10 +32,14 @@ const SCHEMAS = {
 };
 const TOOLS = {
   planner: 'Read,Grep,Glob,Write,Edit',
+  designer: 'Read,Grep,Glob,Write,Edit,Bash',
   tester: 'Read,Grep,Glob,Write,Edit,Bash',
   builder: 'Read,Grep,Glob,Write,Edit,Bash',
   reviewer: 'Read,Grep,Glob,Bash',
 };
+
+// The designer adds its section at the end of the spec. Everything above it is the planner's.
+const withoutDesign = (spec) => spec.split('\n## Screen design')[0].trimEnd();
 
 class NeedsHuman extends Error {} // about this item: ask, then move on
 class Stopped extends Error {}
@@ -266,7 +270,21 @@ export class Runner {
       item.spec = readFileSync(file, 'utf8');
       const reasons = specNeedsYou(plan);
       item.risk = plan.risk === 'high' || reasons.some((reason) => !reason.includes('questions')) ? 'high' : 'normal';
+      item.screen = showsScreen(plan.files);
+      item.stage = item.screen ? 'design' : 'tests';
+      if (!item.screen && reasons.length) this.ask(item, 'spec', reasons);
+    } else if (item.stage === 'design') {
+      const before = await this.git(['rev-parse', 'HEAD'], { cwd });
+      const output = await this.step(item, cwd, 'designer', `Mode: plan. Add the screen design to ${spec}.\n${this.describe(item)}`, SCHEMAS.work, 'screen design');
+      if (output.stuck) throw new NeedsHuman(`The designer is stuck: ${output.summary}`);
+      const designed = readFileSync(join(cwd, spec), 'utf8');
+      if (withoutDesign(designed) !== withoutDesign(item.spec)) {
+        await this.git(['reset', '--quiet', '--hard', before], { cwd });
+        throw new NeedsHuman('The designer changed the plan outside its own section. Its work was discarded.');
+      }
+      item.spec = designed;
       item.stage = 'tests';
+      const reasons = specNeedsYou(item.plan);
       if (reasons.length) this.ask(item, 'spec', reasons);
     } else if (item.stage === 'tests') {
       const output = await this.step(item, cwd, 'tester', `Mode: write. Write the acceptance tests for ${spec}.\n${this.describe(item)}`, SCHEMAS.work, 'acceptance tests');
@@ -279,7 +297,12 @@ export class Runner {
       item.summary = output.summary;
       item.feedback = null;
       const failure = await this.check(item, cwd);
-      if (failure) this.sendBack(item, failure); else item.stage = 'break';
+      if (failure) this.sendBack(item, failure); else item.stage = item.screen ? 'look' : 'break';
+    } else if (item.stage === 'look') {
+      const output = await this.agent('designer', `Mode: look. Look at the screens this branch changes and compare them with ${spec} and docs/design.md. Use: git diff origin/main...HEAD`, SCHEMAS.probe, { cwd, item, logId: item.id });
+      await this.clean(cwd);
+      this.addIdeas(output.found, item);
+      if (output.problems.length) this.sendBack(item, output.problems.join('\n')); else item.stage = 'break';
     } else if (item.stage === 'break') {
       const output = await this.step(item, cwd, 'tester', `Mode: break. Try to break the work on this branch. The spec is ${spec}. Compare with origin/main.`, SCHEMAS.probe, 'more tests');
       const failure = await this.check(item, cwd);
@@ -487,7 +510,7 @@ export class Runner {
     else if (answer === 'restart') Object.assign(item, { status: 'working', stage: 'plan', feedback: null, rounds: 0, mergeOk: false, allowance: item.cost, fresh: true });
     else {
       // An unfinished plan or test step runs again; anything later goes back to the builder.
-      const early = ['plan', 'tests'].includes(item.stage);
+      const early = ['plan', 'design', 'tests'].includes(item.stage);
       Object.assign(item, { status: 'working', stage: early ? item.stage : 'build', rounds: 0, mergeOk: false, allowance: item.cost,
         feedback: early ? null : [item.feedback, note.trim() || 'The last attempt failed. Run npm run check and fix what is wrong.'].filter(Boolean).join('\n') });
     }

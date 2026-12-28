@@ -128,7 +128,7 @@ async function call(name, body = {}) {
     return response.ok ? result : null;
   } catch { alertText = 'The board is not running. Start it with: npm run board'; render(); return null; }
 }
-const STEPS = [['plan', 'Plan'], ['tests', 'Write tests'], ['build', 'Build'], ['break', 'Try to break'], ['review', 'Review'], ['pr', 'Open PR'], ['merge', 'Merge']];
+const STEPS = [['plan', 'Plan'], ['design', 'Design'], ['tests', 'Write tests'], ['build', 'Build'], ['look', 'Check the look'], ['break', 'Try to break'], ['review', 'Review'], ['pr', 'Open PR'], ['merge', 'Merge']];
 const SOURCE = { you: 'You', planner: 'Planner', plan: 'Original plan' };
 const ASK = {
   idea: { tag: 'Planner idea', yes: ['approve', 'Add to backlog'] },
@@ -178,12 +178,13 @@ function askCard(item) {
 }
 
 function progressCard(item) {
-  const at = STEPS.findIndex(([key]) => key === item.stage);
+  const steps = STEPS.filter(([key]) => item.screen || !['design', 'look'].includes(key));
+  const at = steps.findIndex(([key]) => key === item.stage);
   const live = state.busy?.id === item.id;
   return el('article', { className: 'card' },
     el('div', { className: 'row' }, el('span', { className: 'id', textContent: item.id }), el('h3', { className: 'grow', textContent: item.title }), el('span', { className: 'small soft', textContent: money(item.cost) }),
       el('button', { className: 'plain', textContent: 'Details', onclick: () => openItem(item.id) })),
-    el('ol', { className: 'steps' }, ...STEPS.map(([, label], index) => el('li', { className: index < at ? 'past' : index === at ? 'now' : '', textContent: label }))),
+    el('ol', { className: 'steps' }, ...steps.map(([, label], index) => el('li', { className: index < at ? 'past' : index === at ? 'now' : '', textContent: label }))),
     item.rounds > 0 && el('p', { className: 'small soft', textContent: `Fix round ${item.rounds} of 2` }),
     item.status === 'merging' ? el('p', { className: 'small soft' }, `GitHub checks: ${item.checks ?? 'waiting'}. `, link(item.pr, 'Open pull request'))
       : live ? el('div', { className: 'log', id: 'live' }) : el('p', { className: 'small soft', textContent: state.running ? 'Next in line' : 'Continues when you press Start' }));

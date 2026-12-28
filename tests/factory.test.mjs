@@ -7,7 +7,7 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
-import { ideaNeedsYou, mergeNeedsYou, riskyFiles } from '../factory/rules.mjs';
+import { ideaNeedsYou, mergeNeedsYou, riskyFiles, showsScreen } from '../factory/rules.mjs';
 import { createBoard } from '../factory/server.mjs';
 
 const FAKE_CLAUDE = `#!/usr/bin/env node
@@ -33,8 +33,19 @@ if (prompt.includes('Mode: ideas')) out = { ideas: [
 else if (role === 'planner') {
   write('docs/specs/' + id + '.md', prompt);
   const risky = prompt.includes('RISKY');
-  out = { goal: 'g', criteria: ['c'], files: [risky ? 'src/policy/limits.ts' : 'src/app/page.ts'], risk: 'normal', questions: [], blocked_by: [], follow_ups: [] };
-} else if (role === 'tester' && prompt.includes('Mode: write')) { write('tests/acceptance/' + id + '.test.ts', 'x'); out = { summary: 's', stuck: false, found: [] }; }
+  out = { goal: 'g', criteria: ['c'], files: [risky ? 'src/policy/limits.ts' : 'src/app/page.ts', ...prompt.includes('SCREEN') ? ['src/app/staff/page.tsx'] : []], risk: 'normal', questions: [], blocked_by: [], follow_ups: [] };
+} else if (role === 'designer' && prompt.includes('Mode: plan')) {
+  const file = 'docs/specs/' + id + '.md';
+  write(file, (has('REWRITE') ? 'my own plan' : fs.readFileSync(file, 'utf8')) + '\\n## Screen design\\n\\nOne column.\\n');
+  if (has('MEDDLE')) write('src/app/staff/page.tsx', 'x');
+  out = { summary: 'designed', stuck: false, found: [] };
+} else if (role === 'designer') {
+  write('shot.png', 'x');
+  const seen = process.env.FAKE_LOG + '-looked';
+  out = { summary: 's', problems: has('UGLY') && !fs.existsSync(seen) ? ['The button is cut off'] : [], found: [] };
+  fs.writeFileSync(seen, '');
+}
+else if (role === 'tester' && prompt.includes('Mode: write')) { write('tests/acceptance/' + id + '.test.ts', 'x'); out = { summary: 's', stuck: false, found: [] }; }
 else if (role === 'builder') {
   if (has('CHEAT')) write('tests/acceptance/' + id + '.test.ts', 'weaker');
   write(has('SNEAKY') ? 'src/executor/x.ts' : 'src/app/' + id + '.ts', 'x' + Math.random());
@@ -139,6 +150,44 @@ test('low-risk request goes from the form to merged without a decision', async (
   await b.until('worktree removed', () => !existsSync(join(b.root, '.factory/work', item.id)));
   assert.ok(Math.abs(item.cost - 0.5) < 1e-9);
 });
+
+test('only work that changes a screen counts as a screen', () => {
+  for (const file of ['src/app/clients/page.tsx', 'src/app/globals.css', 'src/app/staff', 'src/app/clients/[id]/edit/', 'src/components/button.tsx']) assert.equal(showsScreen([file]), true, file);
+  for (const file of ['src/app/api/clients/route.ts', 'src/app/auth/start/route.ts', 'src/app/api/', 'src/clients/save.ts', 'tests/unit/', 'docs/design.md']) assert.equal(showsScreen([file]), false, file);
+});
+
+test('screen work goes through the designer, who can send it back', async (t) => {
+  const b = await setup(t);
+  const item = await b.add('UGLY SCREEN');
+  await b.call('start');
+  await b.until('done', () => item.status === 'done');
+  assert.deepEqual(b.calls().map((c) => c.role), ['planner', 'designer', 'tester', 'builder', 'designer', 'builder', 'designer', 'tester', 'reviewer']);
+  assert.match(b.calls()[5].prompt, /The button is cut off/);
+  const files = execFileSync('git', ['--git-dir', b.origin, 'ls-tree', '-r', '--name-only', 'main']).toString();
+  assert.doesNotMatch(files, /shot\.png/, 'screenshots are never committed');
+  assert.match(execFileSync('git', ['--git-dir', b.origin, 'show', `main:docs/specs/${item.id}.md`]).toString(), /## Screen design/);
+});
+
+test('the owner is asked about a critical screen once, with its design', async (t) => {
+  const b = await setup(t);
+  const item = await b.add('RISKY SCREEN');
+  await b.call('start');
+  await b.until('spec decision', () => item.decision?.type === 'spec');
+  assert.match(item.spec, /## Screen design/);
+  assert.deepEqual(b.calls().map((c) => c.role), ['planner', 'designer']);
+});
+
+for (const [title, reason] of [['REWRITE SCREEN', /outside its own section/], ['MEDDLE SCREEN', /may not touch/]]) {
+  test(`the designer may not change the plan or the app: ${title}`, async (t) => {
+    const b = await setup(t);
+    const item = await b.add(title);
+    await b.call('start');
+    await b.until('stopped', () => item.decision?.type === 'failed');
+    assert.match(item.decision.reasons[0], reason);
+    assert.equal(item.stage, 'design');
+    assert.equal(execFileSync('git', ['status', '--short'], { cwd: join(b.root, '.factory/work', item.id) }).toString(), '');
+  });
+}
 
 test('critical work asks at the plan and again at the merge', async (t) => {
   const b = await setup(t);
