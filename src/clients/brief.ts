@@ -261,6 +261,19 @@ export function missingAnswers(brief: Brief): string[] {
     .map((error) => join(error.instancePath.slice(1).replaceAll('/', '.'), error.params.missingProperty as string));
 }
 
-/** "offers.0.valid_until" as "offers 1 valid until". */
-export const inWords = (path: string) =>
-  path.replace(/\d+/g, (index) => String(Number(index) + 1)).replace(/_cents$/, '').replace(/[._]/g, ' ');
+/** The saved answers without one of them. */
+function without(brief: Brief, path: string) {
+  const copy = structuredClone(brief);
+  const keys = path.split('.');
+  const last = keys.pop()!;
+  delete keys.reduce<Brief>((found, key) => found[key] as Brief, copy)[last];
+  return copy;
+}
+
+/** How far a saved brief is. An answer counts if `missingAnswers` would name it were it not there, so the two agree. */
+export function progress(brief: Brief) {
+  const missing = missingAnswers(brief);
+  const saved = Object.fromEntries(Object.entries(brief).filter(([key]) => key !== 'sources'));
+  const answered = answers(saved).filter(([path]) => path && missingAnswers(without(saved, path)).includes(path)).length;
+  return { missing, answered, total: answered + missing.length };
+}
