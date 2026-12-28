@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { suggestionsFor } from '../../../../agents/intake';
 import { requireRole } from '../../../../auth/session';
-import { missingAnswers } from '../../../../clients/brief';
+import { progress } from '../../../../clients/brief';
 import { readClient } from '../../../../clients/save';
 import { EditForm } from './form';
 import { Shell } from '../../../shell';
@@ -26,7 +26,7 @@ export default async function EditBriefPage({ params }: { params: Promise<{ id: 
           id={id}
           version={client.version}
           brief={brief}
-          missing={missingAnswers(client.brief)}
+          {...progress(client.brief)}
           suggestions={suggestionsFor(client.brief, client.intake)}
         />
       )}
