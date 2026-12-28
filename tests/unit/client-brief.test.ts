@@ -7,6 +7,12 @@ test('amounts become cents without floating point', () => {
   expect(['1,50', '1.234', '1e3', 'ten'].map(toCents)).toEqual(['1,50', '1.234', '1e3', 'ten']);
 });
 
+test('commas are accepted only as thousands separators', () => {
+  expect(['1,500', '-1,500', '21,474,836.47'].map(toCents)).toEqual([150000, -150000, 2_147_483_647]);
+  const refused = ['0,500', '-0,500', '12,34,567', '1500,000', `-${'9'.repeat(400)}`];
+  expect(refused.map(toCents)).toEqual(refused);
+});
+
 const request = (brief: object) => ({
   submissionId: '00000000-0000-4000-8000-000000000000',
   name: 'Bakery',

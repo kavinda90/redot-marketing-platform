@@ -118,7 +118,13 @@ function message(error: ErrorObject) {
   if (error.keyword === 'enum') return 'Choose one of the listed values.';
   if (error.keyword === 'format') return 'Enter a real date as YYYY-MM-DD.';
   if (error.keyword === 'minimum') return `Must be ${error.params.limit} or more.`;
-  if (error.keyword === 'type') return `Must be of type ${[error.params.type].join(' or ').replace(',null', '')}.`;
+  if (error.keyword === 'type') {
+    const type = String(error.params.type).replace(',null', '');
+    if (error.instancePath.endsWith('_cents')) return 'Type an amount such as 1500, 1,500 or 1500.50, up to 21,474,836.47.';
+    if (type === 'number') return 'Type a number such as 1500 or 12.5, without commas or other text.';
+    if (type === 'integer') return 'Type a whole number such as 1500, without commas or other text.';
+    return `Must be of type ${type}.`;
+  }
   if (error.keyword === 'uniqueItems') return 'Lists the same value twice.';
   return 'This value is not accepted.';
 }
@@ -148,7 +154,8 @@ function readBrief(sent: unknown, fields: Fields) {
     'brief.goal.value_per_result_cents': goal.value_per_result_cents,
   };
   for (const [path, cents] of Object.entries(amounts)) {
-    if (Number(cents) > LIMITS.cents) fields[path] ??= 'This amount is too large.';
+    // Only a number can be too large; text such as "1e30" gets the message saying what to type.
+    if (typeof cents === 'number' && cents > LIMITS.cents) fields[path] ??= 'This amount is too large.';
   }
 
   for (const error of errorsOf(brief)) {
