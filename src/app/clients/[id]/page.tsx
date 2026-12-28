@@ -4,6 +4,7 @@ import { suggestionsFor } from '../../../agents/intake';
 import { requireRole } from '../../../auth/session';
 import { answers, progress } from '../../../clients/brief';
 import { fromCents } from '../../../clients/money';
+import { listCampaigns } from '../../../clients/plans';
 import { readClient } from '../../../clients/save';
 import { intakeStatus } from '../../../intake-queue';
 import { Panel, Progress } from '../../parts';
@@ -43,6 +44,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const sources = (client.brief.sources ?? {}) as Record<string, string>;
   const { missing, answered, total } = progress(client.brief);
   const saved = answers(brief);
+  const campaigns = await listCampaigns(id);
   return (
     <Shell person={person} current="/clients">
       <p>
@@ -69,6 +71,19 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                 <li key={path}>
                   <Question path={path} /> <span className="small">{sectionOf(path)?.[0]}</span>
                   {suggestions.some((s) => s.field === path) && ' (suggestion to check)'}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <Panel title="Campaigns">
+            {campaigns.length === 0 && <p>No campaigns yet.</p>}
+            <ul className="rows">
+              {campaigns.map((campaign) => (
+                <li key={campaign.id}>
+                  <Link href={`/clients/${id}/campaigns/${campaign.id}`}>{campaign.name}</Link>
+                  <span className="small block">
+                    {campaign.plan ? `Version ${campaign.plan.version}, ${campaign.plan.state}` : 'No plan yet'}
+                  </span>
                 </li>
               ))}
             </ul>
