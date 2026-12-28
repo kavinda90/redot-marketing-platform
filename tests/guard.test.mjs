@@ -17,6 +17,8 @@ const bash = (command) => check({ tool_name: 'Bash', cwd: repo, tool_input: { co
 test('each agent can write its own files', () => {
   assert.equal(write('planner', 'docs/specs/P-001.md'), null);
   assert.equal(write('tester', 'tests/acceptance/P-001.test.ts'), null);
+  assert.equal(write('designer', 'docs/specs/P-001.md'), null);
+  assert.equal(write('designer', 'docs/design.md'), null);
   assert.equal(write('builder', 'src/policy/index.ts'), null);
   assert.equal(write('builder', 'tests/unit/a.test.ts'), null);
   assert.equal(write(undefined, 'factory/board.html'), null);
@@ -29,12 +31,15 @@ test('no agent can write another agent\'s files', () => {
   assert.ok(write('builder', 'Tests/Acceptance/P-001.test.ts'));
   assert.ok(write('builder', 'src/../tests/acceptance/x.test.ts'));
   assert.ok(write('reviewer', 'src/index.ts'));
+  assert.ok(write('designer', 'src/app/page.tsx'));
+  assert.ok(write('designer', 'docs/spec.md'));
+  assert.ok(write('builder', 'docs/design.md'));
   assert.ok(write('builder', 'factory/rules.mjs'));
   assert.ok(write('tester', 'tests/factory.test.mjs'));
 });
 
 test('protected files are blocked for everyone', () => {
-  for (const agent of ['planner', 'tester', 'builder', 'reviewer', undefined]) {
+  for (const agent of ['planner', 'designer', 'tester', 'builder', 'reviewer', undefined]) {
     for (const path of ['.claude/settings.json', '.github/workflows/ci.yml', 'docs/policy.md', '.env', '.env.local']) {
       assert.ok(write(agent, path), `${agent} ${path}`);
     }

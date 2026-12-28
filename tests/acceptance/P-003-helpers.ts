@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- requests here are deliberately wrong in shape */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -208,6 +208,8 @@ export interface Tab {
   fill: (label: RegExp, value: string) => Promise<void>;
   value: (label: RegExp) => Promise<string>;
   submit: () => Promise<void>;
+  /** Saves the whole page as a PNG, at this width. */
+  photo: (file: string, width: number) => Promise<void>;
   waitFor: (what: string, probe: () => Promise<boolean>) => Promise<void>;
   close: () => Promise<void>;
 }
@@ -306,6 +308,15 @@ export async function openTab(w: World, as: 'owner' | 'approver' | 'viewer'): Pr
         button.form.noValidate = true;
         button.click();
       })()`);
+    },
+    async photo(file, width) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await evaluate('document.fonts.ready.then(() => true)');
+      const { cssContentSize } = await cdp('Page.getLayoutMetrics');
+      const clip = { x: 0, y: 0, width, height: Math.ceil(cssContentSize.height), scale: 1 };
+      const { data } = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
+      writeFileSync(file, Buffer.from(data, 'base64'));
+      await cdp('Emulation.clearDeviceMetricsOverride');
     },
     async close() {
       socket.close();
