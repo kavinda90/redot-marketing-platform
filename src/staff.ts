@@ -1,6 +1,6 @@
 // Changes to staff, shared by the /staff page and the staff command. The database writes the audit
 // row, ends sessions, and refuses to remove the last active owner. No Next.js imports here.
-import { db, open } from './db';
+import { db } from './db';
 
 export const ROLES = ['owner', 'approver', 'viewer'];
 
@@ -51,17 +51,13 @@ export function refusal(error: unknown) {
 
 /** One write on behalf of a signed-in owner. Throws when the database does not answer. */
 export async function changeStaff(actorId: string, change: Change): Promise<Outcome> {
-  // A connection of its own, closed afterwards. When the database is slow the driver can give up on
-  // the rollback, and a shared pool would then hand the open transaction, actor and all, to the next
-  // request.
-  const client = await open('web');
+  const client = await db('web');
   try {
     return await client.$transaction(async (tx) => {
-      // The database gives up on a stuck write before the driver's 1.5 s limit, and ends a
-      // transaction whose connection it never hears close, so neither keeps the staff lock.
+      // The database gives up on a stuck write before the driver's 1.5 s limit, so it does not keep
+      // the staff lock.
       await tx.$queryRaw`select set_config('rmp.actor', ${actorId}, true),
-        set_config('statement_timeout', '1300', true),
-        set_config('idle_in_transaction_session_timeout', '5000', true)`;
+        set_config('statement_timeout', '1300', true)`;
       if (change.action === 'add') {
         const { name, email, role } = change;
         const { count } = await tx.users.createMany({ data: [{ name, email, role }], skipDuplicates: true });
@@ -75,9 +71,6 @@ export async function changeStaff(actorId: string, change: Change): Promise<Outc
     const refused = refusal(error);
     if (refused) return refused;
     throw error;
-  } finally {
-    // Not awaited: closing can wait on the same database that has stopped answering.
-    void client.$disconnect().catch(() => {});
   }
 }
 
