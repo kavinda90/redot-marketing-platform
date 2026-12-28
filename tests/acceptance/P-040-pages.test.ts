@@ -262,10 +262,10 @@ test('criterion 5: the client page shows the source of each answer', async () =>
     const draft = /<h2[^>]*>Draft brief<\/h2>([\s\S]*?)<h2/.exec(html)?.[1] ?? '';
     const answer = (name: string) =>
       draft.split(/<dt\b/).find((part) => part.replace(/<[^>]*>|^[^>]*>/g, ' ').trim().startsWith(name))?.replace(/<[^>]*>/g, ' ') ?? '';
-    expect(answer('business industry')).toMatch(/website/i);
-    expect(answer('business industry')).not.toMatch(/staff/i);
-    expect(answer('brand voice')).toMatch(/staff/i);
-    expect(answer('brand voice')).not.toMatch(/website/i);
+    expect(answer('Industry')).toMatch(/website/i);
+    expect(answer('Industry')).not.toMatch(/staff/i);
+    expect(answer('Voice')).toMatch(/staff/i);
+    expect(answer('Voice')).not.toMatch(/website/i);
   }
 });
 

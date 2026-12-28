@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireRole } from '../../auth/session';
 import { ROLES, listStaff } from '../../staff';
+import { Shell } from '../shell';
 
 // The only messages shown. The address picks one by its code and can add nothing.
 const MESSAGES: Record<string, string> = {
@@ -28,11 +29,11 @@ function RoleSelect({ current, label }: { current: string; label: string }) {
 }
 
 export default async function StaffPage({ searchParams }: { searchParams: Promise<{ message?: string }> }) {
-  await requireRole('owner');
+  const person = await requireRole('owner');
   const { message = '' } = await searchParams;
   const staff = await listStaff();
   return (
-    <main>
+    <Shell person={person} current="/staff">
       <h1>Staff</h1>
       <p>
         <Link href="/">Home</Link>
@@ -72,6 +73,6 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
           </li>
         ))}
       </ul>
-    </main>
+    </Shell>
   );
 }
