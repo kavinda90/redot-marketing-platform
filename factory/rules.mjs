@@ -38,3 +38,7 @@ export function mergeNeedsYou({ files, lines, removedTests, risk, autoMerge }) {
 }
 
 export const ideaNeedsYou = (idea) => idea.flags.map((flag) => IDEA_FLAGS[flag]).filter(Boolean);
+
+// Work that changes what people see also goes through the designer. A folder counts, because plans may name one.
+export const showsScreen = (files) => files.some((file) => /^src\/(app|components)\//.test(file) && !/^src\/app\/(api|auth)\//.test(file)
+  && (/\.(tsx|css)$/.test(file) || !/\.\w+$/.test(file)));

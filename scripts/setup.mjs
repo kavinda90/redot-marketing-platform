@@ -6,6 +6,7 @@ import { appendFileSync, chmodSync, existsSync, readFileSync, writeFileSync } fr
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, parseEnv } from 'node:util';
+import { PARTS, VALID_NAME, connect, loginNameProblem } from './logins.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -30,26 +31,19 @@ try {
   fail('--server is not a valid postgres:// URL.');
 }
 const names = [values['dev-db'], values['test-db']];
-if (!names.every((name) => /^[a-z_][a-z0-9_]*$/.test(name))) fail('Database names may only use a-z, 0-9 and _.');
-// Longer names would be cut short by Postgres once a login suffix is added.
-if (values['dev-db'].length > 54) fail('The dev database name may be at most 54 characters.');
-// Its logins would have the names of the shared roles (rmp_web and so on), which must never log in.
-if (values['dev-db'] === 'rmp') fail('The dev database may not be named rmp. Choose another name.');
+if (!names.every((name) => VALID_NAME.test(name))) fail('Database names may only use a-z, 0-9 and _.');
+const problem = loginNameProblem(values['dev-db'], 'dev database');
+if (problem) fail(problem);
 
-// SQL goes through stdin, so passwords never show in the process list.
-// Never prints the URL or psql's output, which may hold a password.
-function query(sql) {
-  const result = spawnSync('psql', [server.href, '-XAtq', '-v', 'ON_ERROR_STOP=1', '-f', '-'], {
-    input: sql,
-    encoding: 'utf8',
-    env: { PGCONNECT_TIMEOUT: '10', ...process.env },
-  });
-  if (result.error) fail('Could not run psql. Install the PostgreSQL client tools and try again.');
-  if (result.status !== 0) {
-    fail(`Could not connect to or use Postgres at ${server.host || 'the local socket'}. Is it running, and may this user create databases?`);
+const postgres = connect(server, 'Is it running, and may this user create databases?');
+function orFail(work) {
+  try {
+    return work();
+  } catch (error) {
+    fail(error.message);
   }
-  return result.stdout.trim();
 }
+const query = (sql) => orFail(() => postgres.query(sql));
 
 for (const name of names) {
   if (query(`select 1 from pg_database where datname = '${name}'`)) continue;
@@ -72,32 +66,21 @@ const current = exists ? readFileSync(envFile, 'utf8') : '';
 const set = parseEnv(current);
 const added = set.DATABASE_URL ? [] : [`DATABASE_URL=${dev.href}`];
 
-const roleExists = (role) => query(`select 1 from pg_roles where rolname = '${role}'`) !== '';
-
-function makeLogin(part, login, password) {
-  if (!roleExists(login)) query(`create role "${login}" login`);
-  query(`
-    alter role "${login}" login password '${password.replaceAll("'", "''")}';
-    grant rmp_${part} to "${login}";
-    alter role "${login}" set role rmp_${part};
-  `);
-}
-
 // Logins are named after the dev database, because Postgres roles are shared by the whole server.
 // A login whose URL is already in the env file is left alone, password included, unless it is gone
 // (a rebuilt server): then it is made again with the password in that URL.
-for (const part of ['web', 'agent', 'executor', 'queue']) {
+for (const part of PARTS) {
   const variable = `${part.toUpperCase()}_DATABASE_URL`;
   const login = `${values['dev-db']}_${part}`;
   if (set[variable]) {
     const saved = URL.parse(set[variable]);
-    if (saved?.username === login && saved.password && !roleExists(login)) {
-      makeLogin(part, login, decodeURIComponent(saved.password));
+    if (saved?.username === login && saved.password && !orFail(() => postgres.roleExists(login))) {
+      orFail(() => postgres.makeLogin(part, login, decodeURIComponent(saved.password)));
     }
     continue;
   }
   const password = randomBytes(24).toString('hex');
-  makeLogin(part, login, password);
+  orFail(() => postgres.makeLogin(part, login, password));
   const url = new URL(dev);
   url.hostname ||= 'localhost'; // a URL without a host cannot carry a user
   url.searchParams.delete('user'); // these would override the login

@@ -3,16 +3,17 @@ import Link from 'next/link';
 import { requireRole } from '../../../auth/session';
 import { currencies, timezones } from '../../../clients/brief';
 import { ClientForm } from './form';
+import { Shell } from '../../shell';
 
 export default async function NewClientPage() {
-  await requireRole('approver');
+  const person = await requireRole('approver');
   return (
-    <main>
+    <Shell person={person} current="/clients">
       <p>
         <Link href="/clients">All clients</Link>
       </p>
       <h1>Submit a client</h1>
       <ClientForm submissionId={randomUUID()} timezones={timezones()} currencies={currencies()} />
-    </main>
+    </Shell>
   );
 }

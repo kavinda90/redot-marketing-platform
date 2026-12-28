@@ -171,7 +171,7 @@ describe('criterion 7: an explicit none', () => {
     // One block per answer of the draft brief, wherever its source is put.
     const draft = /<h2[^>]*>Draft brief<\/h2>([\s\S]*?)<h2/.exec(seen.html)?.[1] ?? '';
     const blocks = draft.split(/<dt\b/).map((part) => part.replace(/^[^>]*>|<[^>]*>/g, ' ').trim());
-    for (const name of ['brand avoid', 'rules banned claims']) {
+    for (const name of ['Things to avoid', 'Banned claims']) {
       expect(blocks.find((block) => block.startsWith(name)), name).toMatch(/\bnone\b/i);
     }
     expect(seen.text).toMatch(/nothing is missing/i);
@@ -190,8 +190,8 @@ describe('criterion 7: an explicit none', () => {
     expect(next.data.brand).not.toHaveProperty('avoid');
     expect(next.data.rules).not.toHaveProperty('banned_claims');
     const { html } = await page(w, `/clients/${id}`);
-    expect(html).toMatch(/<li[^>]*>brand avoid/i);
-    expect(html).toMatch(/<li[^>]*>rules banned claims/i);
+    expect(html).toMatch(/<li[^>]*>Things to avoid/i);
+    expect(html).toMatch(/<li[^>]*>Banned claims/i);
   });
 
   test('criterion 7: [] for any other list counts as unanswered', async () => {

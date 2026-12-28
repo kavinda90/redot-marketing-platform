@@ -63,6 +63,30 @@ export const sections = (audiences = 1, offers = 3): Section[] => [
   ['Capacity', [['capacity.approvals_per_week', 'Approvals the client can give per week', 'number']]],
 ];
 
+/** The answers of the brief schema that the form does not ask for. */
+function otherLabels(path: string) {
+  const group = /^audience\.(\d+)\./.exec(path);
+  const prefix = Number(group?.[1]) ? `Audience ${Number(group![1]) + 1}: ` : '';
+  const labels: Record<string, string> = {
+    'business.website': 'Website',
+    'business.competitors': 'Competitors',
+    'budget.currency': 'Currency',
+    objections: 'Their objections',
+    questions_they_ask: 'Questions they ask',
+    'brand.examples_they_like': 'Examples they like',
+    'measurement.notes': 'Tracking notes',
+    'capacity.client_can_supply': 'What the client can supply',
+  };
+  const label = labels[group ? path.slice(group[0].length) : path];
+  return label && prefix ? prefix + label.toLowerCase() : label;
+}
+
+/** The name of one question in plain words. A component, so that a server page can use it. */
+export function Question({ path }: { path: string }) {
+  const count = Number(/\.(\d+)\./.exec(path)?.[1] ?? 0) + 1;
+  return otherLabels(path) ?? labelFor(`brief.${path}`, sections(count, count));
+}
+
 const CHANNELS = ['facebook', 'instagram', 'blog', 'email', 'meta_ads'];
 const OUTCOMES = ['leads', 'sales', 'bookings', 'awareness', 'retention'];
 

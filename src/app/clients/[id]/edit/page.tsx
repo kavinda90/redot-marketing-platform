@@ -5,15 +5,16 @@ import { requireRole } from '../../../../auth/session';
 import { missingAnswers } from '../../../../clients/brief';
 import { readClient } from '../../../../clients/save';
 import { EditForm } from './form';
+import { Shell } from '../../../shell';
 
 export default async function EditBriefPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole('approver');
+  const person = await requireRole('approver');
   const { id } = await params;
   const client = await readClient(id);
   if (!client) notFound();
   const brief = Object.fromEntries(Object.entries(client.brief).filter(([key]) => key !== 'sources'));
   return (
-    <main>
+    <Shell person={person} current="/clients">
       <p>
         <Link href={`/clients/${id}`}>Back to the client</Link>
       </p>
@@ -29,6 +30,6 @@ export default async function EditBriefPage({ params }: { params: Promise<{ id: 
           suggestions={suggestionsFor(client.brief, client.intake)}
         />
       )}
-    </main>
+    </Shell>
   );
 }
