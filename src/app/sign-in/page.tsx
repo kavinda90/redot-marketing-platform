@@ -1,5 +1,6 @@
 import { connection } from 'next/server';
 import { settings } from '../../auth/provider';
+import { Notice, Plain } from '../parts';
 
 // The URL only picks from this list; its text is never shown.
 const MESSAGES: Record<string, string> = {
@@ -11,16 +12,18 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   await connection(); // the settings are read for each request, never at build time
   const { message = '' } = await searchParams;
   return (
-    <main>
-      <h1>Sign in</h1>
-      {Object.hasOwn(MESSAGES, message) && <p role="alert">{MESSAGES[message]}</p>}
+    <Plain title="Sign in">
+      {Object.hasOwn(MESSAGES, message) && <Notice wrong>{MESSAGES[message]}</Notice>}
       {settings() ? (
         <p>
-          <a href="/auth/start">Sign in with Zoho</a>
+          {/* A plain link: Link could prefetch this and start a sign-in. */}
+          <a href="/auth/start" className="button primary">
+            Sign in with Zoho
+          </a>
         </p>
       ) : (
         <p>Sign-in is not set up. See START-HERE.md.</p>
       )}
-    </main>
+    </Plain>
   );
 }

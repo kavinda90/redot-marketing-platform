@@ -2,9 +2,20 @@
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { Choice, Input, labelFor, readAnswers, sections } from '../fields';
+import {
+  Choice, FormSection, Input, PastPosts, SectionLinks, Summary, briefNames, errorsByName, readAnswers, sections, type Reply,
+} from '../fields';
 
 const SECTIONS = sections();
+const ON_FORM = new Map([
+  ...briefNames(SECTIONS),
+  ['name', 'name'],
+  ['timezone', 'timezone'],
+  ['pastPosts', 'pastPosts'],
+  ['brief.business.website', 'website'],
+  ['brief.budget.currency', 'currency'],
+]);
+const TITLES = ['Client', ...SECTIONS.map(([title]) => title), 'Examples of their posts'];
 
 function read(data: FormData) {
   const text = (name: string) => String(data.get(name) ?? '').trim();
@@ -20,9 +31,7 @@ interface Props {
   currencies: string[];
 }
 
-interface Result {
-  message: string;
-  fields?: Record<string, string>;
+interface Result extends Reply {
   id?: string;
 }
 
@@ -31,6 +40,8 @@ const UNSENT = 'No reply came, so this may not have been saved. It is safe to se
 export function ClientForm({ submissionId, timezones, currencies }: Props) {
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+
+  const errors = errorsByName(ON_FORM, result);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,53 +67,33 @@ export function ClientForm({ submissionId, timezones, currencies }: Props) {
 
   return (
     // "post", so that answers never reach the address bar if the script has not loaded.
-    <form method="post" onSubmit={submit}>
+    <form method="post" onSubmit={submit} className="form">
       <p>Do not paste passwords or customers&apos; personal details.</p>
-      <p>
-        <label>
-          Client name <input name="name" required />
-        </label>
-      </p>
-      <p>
-        <label>
-          Website <input name="website" required />
-        </label>
-      </p>
-      <p>
-        <Choice name="timezone" label="Timezone" options={timezones} />
-      </p>
-      <p>
-        <Choice name="currency" label="Currency" options={currencies} />
-      </p>
+      <p>To save, fill in the client name, website, timezone and currency. The rest can wait.</p>
+      <SectionLinks titles={TITLES} />
+      <FormSection title="Client">
+        <Input field={['name', 'Client name']} error={errors.name} required />
+        <Input field={['website', 'Website', 'url']} error={errors.website} required />
+        <Choice name="timezone" label="Timezone" options={timezones} error={errors.timezone} />
+        <Choice name="currency" label="Currency" options={currencies} error={errors.currency} />
+      </FormSection>
       {SECTIONS.map(([title, fields]) => (
-        <section key={title}>
-          <h2>{title}</h2>
+        <FormSection key={title} title={title}>
           {fields.map((field) => (
-            <Input key={field[0]} field={field} />
+            <Input key={field[0]} field={field} error={errors[field[0]]} />
           ))}
-        </section>
+        </FormSection>
       ))}
-      <p>
-        <label>
-          Past posts (put a line holding only --- between posts) <textarea name="pastPosts" rows={8} />
-        </label>
-      </p>
+      <FormSection title="Examples of their posts">
+        <PastPosts error={errors.pastPosts} />
+      </FormSection>
       {result && (
-        <div role="alert">
-          <p>
-            {result.message} {result.id && <Link href={`/clients/${result.id}`}>Open the client</Link>}
-          </p>
-          <ul>
-            {Object.entries(result.fields ?? {}).map(([path, message]) => (
-              <li key={path}>
-                {labelFor(path)}: {message}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Summary reply={result} onForm={ON_FORM} shown={SECTIONS} neutral={Boolean(result.id)}>
+          {result.id && <Link href={`/clients/${result.id}`}>Open the client</Link>}
+        </Summary>
       )}
-      <button type="submit" disabled={sending}>
-        Save draft
+      <button type="submit" className="button primary" disabled={sending}>
+        {sending ? 'Saving…' : 'Save draft'}
       </button>
     </form>
   );

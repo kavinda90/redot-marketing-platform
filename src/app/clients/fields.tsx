@@ -1,10 +1,12 @@
 'use client';
 
 // The questions of the brief: their labels, their inputs and how a filled-in form is read.
-import { useRef, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { fromCents, toCents } from '../../clients/money';
+import { Notice } from '../parts';
 
-type Kind = 'text' | 'long' | 'list' | 'number' | 'money' | 'date' | 'yesno' | 'channels' | 'outcome';
+type Kind = 'text' | 'url' | 'long' | 'list' | 'number' | 'money' | 'date' | 'yesno' | 'channels' | 'outcome';
 export type Field = [path: string, label: string, kind?: Kind];
 export type Section = [title: string, fields: Field[]];
 type Brief = Record<string, unknown>;
@@ -156,19 +158,62 @@ export function readAnswers(data: FormData, shown: Section[], brief: Brief = {},
   return brief;
 }
 
-export function Choice({ name, label, options, value = '' }: { name: string; label: string; options: string[]; value?: string }) {
+const HELP: Partial<Record<Kind, string>> = {
+  list: 'One per line.',
+  money: "In the client's currency, such as 1500 or 1,500.50.",
+  url: 'Start with http:// or https://.',
+};
+
+/** What an input says about its help and its error. Its id is what a summary line links to. */
+function described(name: string, help?: string, error?: string) {
+  const ids = [help && `help-${name}`, error && `error-${name}`].filter(Boolean).join(' ');
+  return { id: `field-${name}`, 'aria-invalid': error ? true : undefined, 'aria-describedby': ids || undefined };
+}
+
+/** What goes under an input: its help, then its error. */
+function Notes({ name, help, error }: { name: string; help?: string; error?: string }) {
   return (
-    <label>
-      {label}{' '}
-      <select name={name} defaultValue={value}>
-        <option value="">Not answered</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      {help && (
+        <p id={`help-${name}`} className="small">
+          {help}
+        </p>
+      )}
+      {error && (
+        <p id={`error-${name}`} className="wrong">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+interface ChoiceProps {
+  name: string;
+  label: string;
+  options: string[];
+  value?: string;
+  error?: string;
+  children?: ReactNode;
+}
+
+export function Choice({ name, label, options, value = '', error, children }: ChoiceProps) {
+  return (
+    <div className="field">
+      <label>
+        {label}
+        <select name={name} defaultValue={value} {...described(name, undefined, error)}>
+          <option value="">Not answered</option>
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Notes name={name} error={error} />
+      {children}
+    </div>
   );
 }
 
@@ -179,56 +224,197 @@ function startingText(value: unknown, kind: Kind) {
   return kind === 'money' && typeof value === 'number' ? fromCents(value) : String(value);
 }
 
-/** `value` is the saved answer. `children` go beside the input: notes about this one question. */
-export function Input({ field: [path, label, kind = 'text'], value, children }: { field: Field; value?: unknown; children?: ReactNode }) {
+interface InputProps {
+  field: Field;
+  /** The saved answer. */
+  value?: unknown;
+  error?: string;
+  required?: boolean;
+  /** Goes under the input: notes about this one question. */
+  children?: ReactNode;
+}
+
+export function Input({ field: [path, label, kind = 'text'], value, error, required, children }: InputProps) {
   const text = startingText(value, kind);
   if (kind === 'channels') {
+    const { id, ...state } = described(path, undefined, error);
     return (
-      <fieldset>
+      <fieldset className="field" aria-describedby={state['aria-describedby']}>
         <legend>{label}</legend>
-        {CHANNELS.map((channel) => (
-          <label key={channel}>
-            <input type="checkbox" name={path} value={channel} defaultChecked={Array.isArray(value) && value.includes(channel)} />{' '}
-            {channel.replace('_', ' ')}{' '}
+        {CHANNELS.map((channel, index) => (
+          <label key={channel} className="tick">
+            <input
+              type="checkbox"
+              name={path}
+              value={channel}
+              defaultChecked={Array.isArray(value) && value.includes(channel)}
+              id={index ? undefined : id}
+              {...state}
+            />
+            {channel.replace('_', ' ')}
           </label>
         ))}
+        <Notes name={path} error={error} />
         {children}
       </fieldset>
     );
   }
+  if (kind === 'yesno' || kind === 'outcome') {
+    return (
+      <Choice name={path} label={label} options={kind === 'yesno' ? ['yes', 'no'] : OUTCOMES} value={text} error={error}>
+        {children}
+      </Choice>
+    );
+  }
+  const help = HELP[kind];
+  const state = described(path, help, error);
   return (
-    <p>
-      {kind === 'yesno' || kind === 'outcome' ? (
-        <Choice name={path} label={label} options={kind === 'yesno' ? ['yes', 'no'] : OUTCOMES} value={text} />
-      ) : (
-        <label>
-          {label}
-          {kind === 'list' && ' (one per line)'}{' '}
-          {kind === 'long' || kind === 'list' ? (
-            <textarea name={path} rows={3} defaultValue={text} />
-          ) : (
-            <input name={path} type={kind === 'date' ? 'date' : 'text'} defaultValue={text} />
-          )}
-        </label>
-      )}{' '}
+    <div className="field">
+      <label>
+        {label}
+        {kind === 'long' || kind === 'list' ? (
+          <textarea name={path} rows={3} defaultValue={text} {...state} />
+        ) : (
+          <input
+            name={path}
+            type={kind === 'date' ? 'date' : 'text'}
+            inputMode={kind === 'number' || kind === 'money' ? 'decimal' : kind === 'url' ? 'url' : undefined}
+            defaultValue={text}
+            required={required}
+            {...state}
+          />
+        )}
+      </label>
+      <Notes name={path} help={help} error={error} />
       {children}
-    </p>
+    </div>
+  );
+}
+
+/** Past posts, in one box. Only the new client form has it. */
+export function PastPosts({ error }: { error?: string }) {
+  const help = 'Put a line holding only --- between posts.';
+  return (
+    <div className="field">
+      <label>
+        Past posts
+        <textarea name="pastPosts" rows={8} {...described('pastPosts', help, error)} />
+      </label>
+      <Notes name="pastPosts" help={help} error={error} />
+    </div>
+  );
+}
+
+const sectionId = (title: string) => `section-${title.toLowerCase().replaceAll(' ', '-')}`;
+
+export function FormSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section id={sectionId(title)} className="form-section">
+      <h2>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** `note` is a few words about a section, shown beside its link. */
+export function SectionLinks({ titles, note }: { titles: string[]; note?: (title: string) => string }) {
+  return (
+    <nav aria-label="Sections of this form">
+      <ul className="sections">
+        {titles.map((title) => (
+          <li key={title}>
+            <a href={`#${sectionId(title)}`}>{title}</a>
+            {note && <span className="small">{note(title)}</span>}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+export interface Reply {
+  message: string;
+  /** Messages by the server's path of the answer. */
+  fields?: Record<string, string>;
+}
+
+/** The server's path of each brief answer on a form, and the name of its input. */
+export const briefNames = (shown: Section[]) =>
+  shown.flatMap(([, fields]) => fields.map(([path]): [string, string] => [`brief.${path}`, path]));
+
+/** The input a message belongs to. A message about one item of a list belongs to the list's input. */
+const inputFor = (onForm: Map<string, string>, path: string) => onForm.get(path) ?? onForm.get(path.replace(/\.\d+$/, ''));
+
+/** What each input has wrong with it, by name. */
+export function errorsByName(onForm: Map<string, string>, reply: Reply | null) {
+  const found: Partial<Record<string, string>> = {};
+  for (const [path, message] of Object.entries(reply?.fields ?? {})) {
+    const name = inputFor(onForm, path);
+    if (name) found[name] = found[name] ? `${found[name]} ${message}` : message;
+  }
+  return found;
+}
+
+interface SummaryProps {
+  reply: Reply;
+  onForm: Map<string, string>;
+  shown: Section[];
+  /** A notice that nothing is wrong. */
+  neutral?: boolean;
+  /** A link after the message. */
+  children?: ReactNode;
+}
+
+/** Why the form was not saved, above the save button. It takes the focus each time there is a new reply. */
+export function Summary({ reply, onForm, shown, neutral, children }: SummaryProps) {
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => notice.current?.focus(), [reply]);
+  return (
+    <Notice wrong={!neutral} ref={notice}>
+      <p>
+        {reply.message} {children}
+      </p>
+      <ul>
+        {Object.entries(reply.fields ?? {}).map(([path, message]) => {
+          const name = inputFor(onForm, path);
+          const line = `${labelFor(path, shown)}: ${message}`;
+          return (
+            <li key={path}>
+              {name ? (
+                <Link
+                  href={`#field-${name}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    document.getElementById(`field-${name}`)?.focus();
+                  }}
+                >
+                  {line}
+                </Link>
+              ) : (
+                line
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Notice>
   );
 }
 
 /** A website suggestion beside its field. Nothing is filled in until the button is pressed. */
-export function Suggested({ value, quote, onUse }: { value: string | string[]; quote: string; onUse: (control: HTMLInputElement) => void }) {
+export function Suggested({ label, value, quote, onUse }: { label: string; value: string | string[]; quote: string; onUse: (control: HTMLInputElement) => void }) {
   const button = useRef<HTMLButtonElement>(null);
   return (
-    <span style={{ display: 'block', whiteSpace: 'pre-wrap' }}>
+    <div className="suggested">
       Website suggests: {Array.isArray(value) ? value.join(', ') : value}. Quote: <q>{quote}</q>{' '}
       <button
         type="button"
         ref={button}
-        onClick={() => onUse(button.current!.closest('p')!.querySelector<HTMLInputElement>('input, textarea')!)}
+        aria-label={`Use this for ${label}`}
+        onClick={() => onUse(button.current!.closest('.field')!.querySelector<HTMLInputElement>('input, textarea, select')!)}
       >
         Use this
       </button>
-    </span>
+    </div>
   );
 }
