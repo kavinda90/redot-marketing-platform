@@ -56,6 +56,10 @@ The same command manages everyone else: `role`, `deactivate`, `activate` and `un
 - The first sign-in ties the person to that Zoho account. Use `unlink` only when you know why their account changed, such as a mailbox that was made again. The next account to sign in with that address is then accepted.
 - **Before launch, complete a real Zoho sign-in yourself.** Then check the app's log. `sign-in: the ID token had no nonce` means Zoho does not return one; sign-in still works, protected by state and PKCE. If you are turned away, the line starting `sign-in refused:` or `sign-in failed` gives the reason.
 
+## Staging
+
+To put a test copy online for staff, with made-up clients only, follow [docs/staging.md](docs/staging.md).
+
 ## AI provider
 
 The intake agent suggests brief answers from a client's website. The worker needs a key to call Anthropic.
