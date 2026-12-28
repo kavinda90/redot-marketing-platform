@@ -247,14 +247,14 @@ describe('criteria 2 to 5: what is shown', () => {
     const id = await client();
     await addRun(id, { 'business.industry': suggest('Bakery') });
     const listed = items((await view(id)).html);
-    expect(listed.find((item) => item.startsWith('business industry'))).toMatch(/suggestion to check/i);
-    expect(listed.find((item) => item.startsWith('business what they sell'))).not.toMatch(/suggestion/i);
-    expect(listed.some((item) => item.startsWith('goal outcome'))).toBe(true);
+    expect(listed.find((item) => item.startsWith('Industry'))).toMatch(/suggestion to check/i);
+    expect(listed.find((item) => item.startsWith('What they sell'))).not.toMatch(/suggestion/i);
+    expect(listed.some((item) => item.startsWith('Outcome wanted'))).toBe(true);
   });
 
   test('criterion 5: without a run the missing list comes from the brief alone', async () => {
     const listed = items((await view(await client())).html);
-    expect(listed.some((item) => item.startsWith('business industry'))).toBe(true);
+    expect(listed.some((item) => item.startsWith('Industry'))).toBe(true);
     expect(listed.join(' ')).not.toMatch(/suggestion/i);
   });
 });
