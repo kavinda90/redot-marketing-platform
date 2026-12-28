@@ -194,6 +194,9 @@ export function readSubmission(body: unknown): { submission: Submission } | { fi
   return { submission: { id, name, timezone, currency, brief: { ...brief, sources }, pastPosts } };
 }
 
+/** Whether a saved brief matches its schema, so that it can be planned from. */
+export const isComplete = (brief: unknown) => errorsOf(brief).length === 0;
+
 /** What an edit is compared with: the version it was based on, and what the website suggested for it. */
 export interface EditBase {
   currency: string;
