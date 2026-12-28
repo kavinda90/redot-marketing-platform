@@ -39,6 +39,9 @@ Poppins 600 for headings, Inter for the rest, both served by the app itself. Tit
 - **Links in the page**: text colour, underlined.
 - **Progress**: the count in words, then a bar 8 px high, dark on white. The panel is pink only while something is missing, then a white card.
 - **Fields**: a visible label above, help or the error below, in words that say how to fix it. Fields keep what was typed.
+- **Field error**: under the field and its help, in the red for wrong text, with a 2 px border of the same red on the input. It says how to fix it.
+- **Notice**: a message about the whole page or form, with 12 px corners. Wrong: the pink ground and rules, with the message in the red for wrong text. Neutral, such as "Saved.": white with a card border. After a refused save it sits above the save button and links to each field.
+- **Pages without a menu** (sign-in, not found, error): the dark logo, then the title, one or two sentences and the button, in one column up to 420 px wide.
 - **Records**: question on the left, answer on the right in medium weight, its source after it in small grey text.
 - **Cards**: 12 px corners, no shadow. Use one only to set something apart.
 - **Tables**: scroll in their own box on a phone, or become a list.
