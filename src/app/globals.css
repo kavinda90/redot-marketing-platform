@@ -47,6 +47,8 @@ button, .button { cursor: pointer; font-weight: 500; }
 button:disabled { cursor: default; opacity: 0.6; }
 .button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .button.primary { background: var(--main); border-color: var(--main); color: #ffffff; }
+/* While saving, "Saving…" is the only sign of it, so it stays at full strength. */
+.button.primary:disabled { opacity: 1; }
 
 table { border-collapse: collapse; }
 th, td { text-align: left; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--rule); }
