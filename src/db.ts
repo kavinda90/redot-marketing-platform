@@ -7,6 +7,22 @@ const TIMEOUT_MS = 1_500;
 export type Part = 'web' | 'agent' | 'executor' | 'queue';
 
 /**
+ * When the database is slow the driver can give up on a rollback and still return the connection to
+ * the pool, where the next write would join the old transaction and be lost with it. Such a
+ * connection is closed instead, so the database rolls back.
+ */
+class Adapter extends PrismaPg {
+  async connect() {
+    const adapter = await super.connect();
+    // The pool checks for an ending client just after this event, and removes it.
+    adapter.underlyingDriver().on('release', (_error, client) => {
+      if (client.getTransactionStatus() !== 'I') void client.end();
+    });
+    return adapter;
+  }
+}
+
+/**
  * A client on this part's own URL, returned only once the login is proven to be that part's.
  * Errors name the variable and never carry the URL or the driver's message.
  */
@@ -20,7 +36,13 @@ export async function open(part: Part): Promise<PrismaClient> {
   let allowed: boolean | undefined;
   try {
     client = new PrismaClient({
-      adapter: new PrismaPg({ connectionString, connectionTimeoutMillis: TIMEOUT_MS, query_timeout: TIMEOUT_MS }),
+      adapter: new Adapter({
+        connectionString,
+        connectionTimeoutMillis: TIMEOUT_MS,
+        query_timeout: TIMEOUT_MS,
+        // For a database that never hears the connection close.
+        idle_in_transaction_session_timeout: 5_000,
+      }),
     });
     // session_user is checked too: an owner connection that only switched role must not pass.
     const rows = await client.$queryRaw<{ allowed: boolean }[]>`
