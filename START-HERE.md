@@ -106,7 +106,7 @@ For the first few items, turn off **Merge low-risk work without asking** in Sett
 | Path | What |
 |---|---|
 | `CLAUDE.md` | Rules every dev agent follows |
-| `.claude/agents/` | The four dev agents |
+| `.claude/agents/` | The five dev agents |
 | `factory/` | The board and the runner behind it |
 | `.claude/hooks/guard.mjs` | Keeps each agent in its own files |
 | `docs/spec.md` | What version 1 does |
