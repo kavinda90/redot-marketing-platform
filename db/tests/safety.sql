@@ -149,6 +149,22 @@ do $$ begin
   assert not exists (select from audit_log where detail::text ~ '(example\.com|issuer\.test|sub-1|Viewer)');
 end $$;
 
+-- The last active owner stays, a named actor must be an active owner, and the audit row names them.
+select pg_temp.must_fail($$update users set active = false where role = 'owner'$$, 'at least one active owner');
+select pg_temp.must_fail($$update users set role = 'viewer' where role = 'owner'$$, 'at least one active owner');
+insert into users (id, email, name, role, active) values
+  ('00000000-0000-0000-0000-000000000003', 'gone@example.com', 'Gone', 'owner', false);
+select pg_temp.must_fail($$select set_config('rmp.actor', '00000000-0000-0000-0000-000000000003', true);
+  update users set role = 'approver' where id = '00000000-0000-0000-0000-000000000002'$$, 'only an active owner');
+select set_config('rmp.actor', '00000000-0000-0000-0000-000000000001', true);
+update users set role = 'approver' where id = '00000000-0000-0000-0000-000000000002';
+select set_config('rmp.actor', '', true);
+do $$ begin
+  assert (select detail ->> 'by' from audit_log where subject = '00000000-0000-0000-0000-000000000002' order by id desc limit 1)
+    = '00000000-0000-0000-0000-000000000001';
+end $$;
+update users set role = 'viewer' where id = '00000000-0000-0000-0000-000000000002';
+
 -- A new client is submitted by an active owner or approver, and audited with ids only.
 select pg_temp.must_fail($$insert into clients (name, timezone, currency, created_by)
   values ('Client C', 'UTC', 'CAD', '00000000-0000-0000-0000-000000000002')$$, 'owner or approver');

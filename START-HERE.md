@@ -50,7 +50,9 @@ Staff sign in with their Zoho work account. Only an active person you have added
    npm run staff -- add --email you@redot.global --name "Your Name" --role owner
    ```
 
-The same command manages everyone else: `role`, `deactivate`, `activate` and `unlink`, each with `--email`. Roles are `owner`, `approver` and `viewer`.
+Day to day, an owner manages everyone else on the **Staff** page (`/staff`): add, change role, deactivate and reactivate. The audit log records which owner made each change. Roles are `owner`, `approver` and `viewer`.
+
+The command is for the first owner, unlinking and recovery: `add`, `role`, `deactivate`, `activate` and `unlink`, each with `--email`. There is always at least one active owner: neither the page nor the command can remove the last one.
 
 - **Deactivate leavers at once.** Closing their Zoho mailbox is not enough: a session here lasts until they are deactivated or 12 hours have passed.
 - The first sign-in ties the person to that Zoho account. Use `unlink` only when you know why their account changed, such as a mailbox that was made again. The next account to sign in with that address is then accepted.

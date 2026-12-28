@@ -3,6 +3,7 @@
 import { existsSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { open } from '../src/db';
+import { ROLES, isEmail, refusal } from '../src/staff';
 
 const USAGE = `Usage: npm run staff -- <command> --email <address> [--name <name>] [--role <role>]
   add         --email --name --role   add a person
@@ -12,7 +13,6 @@ const USAGE = `Usage: npm run staff -- <command> --email <address> [--name <name
   unlink      --email                 forget their Zoho account, and sign them out
 Roles: owner, approver, viewer`;
 
-const ROLES = ['owner', 'approver', 'viewer'];
 const COMMANDS = ['add', 'role', 'deactivate', 'activate', 'unlink'];
 
 async function main() {
@@ -25,7 +25,7 @@ async function main() {
   const name = (values.name ?? '').trim();
   const role = values.role ?? '';
   if (positionals.length !== 1 || !COMMANDS.includes(command)) throw new Error(USAGE);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('--email must be an email address.');
+  if (!isEmail(email)) throw new Error('--email must be an email address.');
   if ((command === 'add' || command === 'role') && !ROLES.includes(role)) {
     throw new Error(`--role must be one of: ${ROLES.join(', ')}.`);
   }
@@ -48,6 +48,9 @@ async function main() {
       if (!count) throw new Error('No person has that email.');
     }
     console.log('Done.');
+  } catch (error) {
+    if (refusal(error) !== 'last_owner') throw error;
+    throw new Error('There must be at least one active owner. Nothing was changed.');
   } finally {
     await client.$disconnect();
   }
