@@ -1,0 +1,96 @@
+# Staging on Render. Follow docs/staging.md. Every "sync: false" value is typed into Render, never here.
+# Field and plan names are not confirmed against Render: read its preview before creating anything.
+previews:
+  generation: "off"
+
+databases:
+  - name: rmp-staging-db
+    databaseName: rmp_staging
+    user: rmp_staging_owner
+    plan: basic-256mb
+    region: oregon
+    postgresMajorVersion: "16"
+    ipAllowList: [] # no access from outside Render
+
+services:
+  - type: web
+    name: rmp-staging-web
+    runtime: node
+    plan: starter
+    region: oregon
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node scripts/hosted.mjs web
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_HOST
+        fromDatabase: { name: rmp-staging-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: rmp-staging-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: rmp-staging-db, property: database }
+      - key: WEB_DB_PASSWORD
+        sync: false
+      - key: QUEUE_DB_PASSWORD
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: AUTH_CLIENT_ID
+        sync: false
+      - key: AUTH_CLIENT_SECRET
+        sync: false
+      - key: AUTH_EMAIL_DOMAIN
+        value: redot.global
+
+  - type: worker
+    name: rmp-staging-worker
+    runtime: node
+    plan: starter
+    region: oregon
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev
+    startCommand: node scripts/hosted.mjs worker
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_HOST
+        fromDatabase: { name: rmp-staging-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: rmp-staging-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: rmp-staging-db, property: database }
+      - key: QUEUE_DB_PASSWORD
+        sync: false
+      - key: AGENT_DB_PASSWORD
+        sync: false
+      - key: EXECUTOR_DB_PASSWORD
+        sync: false
+      - key: MARKETING_ANTHROPIC_API_KEY
+        sync: false
+
+  # Migrates and sets the logins. The only item that holds the database owner's URL.
+  # Run it by hand before each deploy. It must have a schedule, so it also runs once a year.
+  - type: cron
+    name: rmp-staging-prepare
+    runtime: node
+    plan: starter
+    region: oregon
+    autoDeployTrigger: "off"
+    schedule: "0 0 1 1 *"
+    buildCommand: "true" # installs no packages, so no third-party code sees the owner's URL
+    startCommand: node scripts/prepare-database.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase: { name: rmp-staging-db, property: connectionString }
+      - key: WEB_DB_PASSWORD
+        sync: false
+      - key: QUEUE_DB_PASSWORD
+        sync: false
+      - key: AGENT_DB_PASSWORD
+        sync: false
+      - key: EXECUTOR_DB_PASSWORD
+        sync: false
