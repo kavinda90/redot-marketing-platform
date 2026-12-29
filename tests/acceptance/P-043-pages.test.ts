@@ -148,6 +148,8 @@ describe('pressing Confirm brief', () => {
     await tab.evaluate(`(() => {
       const real = window.fetch;
       window.fetch = async (url, options) => {
+        // Next.js fetches links in the background; only the confirm request is this test's.
+        if (!String(url).endsWith('/api/clients/${id}/confirm')) return real(url, options);
         window.p043sent = String(options.body);
         await real(url, options);
         window.fetch = real;
