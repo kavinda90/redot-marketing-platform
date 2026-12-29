@@ -10,20 +10,7 @@ import { intakeStatus } from '../../../intake-queue';
 import { Panel, Progress } from '../../parts';
 import { Shell } from '../../shell';
 import { Question } from '../fields';
-
-/** The form's sections, by the first part of a path. */
-const SECTIONS: [title: string, keys: string[]][] = [
-  ['Business', ['business']],
-  ['Goal', ['goal']],
-  ['Audience', ['audience']],
-  ['Offers', ['offers']],
-  ['Budget', ['budget']],
-  ['Brand', ['brand']],
-  ['Channels', ['channels']],
-  ['Measurement and rules', ['measurement', 'rules']],
-  ['Capacity', ['capacity']],
-];
-const sectionOf = (path: string) => SECTIONS.find(([, keys]) => keys.includes(path.split('.')[0]!));
+import { sectionOf, sections } from '../sections';
 
 function shown(path: string, value: unknown) {
   if (Array.isArray(value)) return value.length ? value.join(', ') : 'none';
@@ -69,7 +56,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             <ul className="rows">
               {missing.map((path) => (
                 <li key={path}>
-                  <Question path={path} /> <span className="small">{sectionOf(path)?.[0]}</span>
+                  <Question path={path} /> <span className="small">{sectionOf(path)}</span>
                   {suggestions.some((s) => s.field === path) && ' (suggestion to check)'}
                 </li>
               ))}
@@ -114,11 +101,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         </div>
         <div className="record-column">
           <h2>Draft brief</h2>
-          {SECTIONS.map(([title]) => {
-            const rows = saved.filter(([path]) => sectionOf(path)?.[0] === title);
+          {sections().map(([title]) => {
+            const rows = saved.filter(([path]) => sectionOf(path) === title);
             if (rows.length === 0) return null;
             return (
-              <section key={title}>
+              <section key={title} className="form-section">
                 <h3>{title}</h3>
                 <dl className="record wide-record">
                   {rows.map(([path, value]) => (
@@ -134,13 +121,15 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               </section>
             );
           })}
-          <h2>Past posts</h2>
-          {client.posts.length === 0 && <p>None.</p>}
-          {client.posts.map((post) => (
-            <p key={post.id} className="post">
-              {post.body}
-            </p>
-          ))}
+          <section className="form-section">
+            <h2>Past posts</h2>
+            {client.posts.length === 0 && <p>None.</p>}
+            {client.posts.map((post) => (
+              <p key={post.id} className="post">
+                {post.body}
+              </p>
+            ))}
+          </section>
         </div>
       </div>
     </Shell>

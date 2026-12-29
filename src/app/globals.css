@@ -141,7 +141,7 @@ fieldset.field { padding: 0 12px 8px; }
 .mark { display: block; margin-top: 4px; color: var(--wrong); }
 .suggested { margin-top: 8px; padding: 12px; border-radius: 8px; background: var(--quote); white-space: pre-wrap; }
 .form-section { margin-top: 32px; border-top: 2px solid var(--text); scroll-margin-top: 16px; }
-.form-section h2 { margin: 12px 0 0; }
+.form-section h2, .form-section h3 { margin: 12px 0 0; }
 .form button, .form .button { width: 100%; }
 .form > button { margin-top: 24px; }
 .sections { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
