@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { page } from './P-003-helpers';
 import { plan, seed } from './P-006-helpers';
 import {
-  closeEnvironment, environment, generate, objection, objections, planPath, type Env,
+  closeEnvironment, environment, generate, objection, objections, planned, planPath, type Env,
 } from './P-007-helpers';
 
 let env: Env;
@@ -25,5 +25,17 @@ describe('criterion 16: the rewrite changes nothing', () => {
     expect(got.status).toBe(200);
     expect(got.text).toContain('SENTINELignored');
     expect(got.text).not.toMatch(/raised no objections|could not be read/i);
+  });
+});
+
+describe('criterion 2: every field the plan has', () => {
+  // The schema requires an address for a source, and allows one with either other basis.
+  test.each(['client', 'assumption'])('criterion 2: the address of evidence with the basis %s is shown', async (basis) => {
+    const url = `https://example.test/SENTINEL${basis}`;
+    const data = plan({ evidence: [{ claim: 'Families buy at weekends', basis, url }] });
+    const got = await page(env.w, planPath(await planned(env, data)), 'approver');
+    expect(got.status).toBe(200);
+    expect(got.text).toContain('Families buy at weekends');
+    expect(got.text).toContain(url);
   });
 });
