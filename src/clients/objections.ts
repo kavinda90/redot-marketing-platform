@@ -63,7 +63,11 @@ export async function readObjections(clientId: string, planId: string): Promise<
         from r l
         left join r c on c.agent = 'critic'
           and c.input->'plan' = case when l.input ? 'problems' then l.input->'plan' else ${hidden}::jsonb end
-        where l.agent = 'lead-strategist' and l.output = (select data from p)`;
+        where l.agent = 'lead-strategist' and l.output = (select data from p)
+          -- A rewrite that changed nothing: the draft run has the same output, but the rewrite says what was read.
+          and (l.input ? 'problems' or not exists (
+            select 1 from r x where x.agent = 'lead-strategist' and x.output = l.output
+              and x.input ? 'problems' and x.input->'plan' = ${hidden}::jsonb))`;
     });
     return agreed(rows);
   } catch {
