@@ -45,15 +45,13 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   return (
     <Shell person={person} current="/clients">
       <p>
-        <Link href="/clients" prefetch={false}>
-          All clients
-        </Link>
+        <Link href="/clients">All clients</Link>
       </p>
       <div className="title">
         <h1>{client.name}</h1>
         {canAct && unconfirmed && (
           // One red button per page: Confirm brief, when it shows.
-          <Link href={`/clients/${id}/edit`} prefetch={false} className={ready ? 'button' : 'button primary'}>
+          <Link href={`/clients/${id}/edit`} className={ready ? 'button' : 'button primary'}>
             Edit brief
           </Link>
         )}
