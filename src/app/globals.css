@@ -110,7 +110,9 @@ progress::-moz-progress-bar { background: var(--text); }
 .rows .small.block { display: block; margin: 0; }
 
 /* The plan page's decision. */
-.decide button { width: 100%; margin-top: 8px; }
+.decide button { display: block; width: 100%; margin-top: 8px; }
+/* Here "Approve plan" keeps its label when another button is pressed, so then it fades like the others. */
+.decide .button.primary:disabled:not([aria-busy='true']) { opacity: 0.6; }
 
 /* The client page: what needs doing comes first in the HTML, and from 1000 px sits to the right. */
 .columns { display: flex; flex-direction: column; gap: 8px; }

@@ -48,7 +48,13 @@ export function DecisionForm({ clientId, campaignId, planId, damaged }: Props) {
   }
 
   const button = (decision: Decision, label: string, primary?: boolean) => (
-    <button type="button" className={primary ? 'button primary' : undefined} disabled={sending !== null} onClick={() => send(decision)}>
+    <button
+      type="button"
+      className={primary ? 'button primary' : undefined}
+      disabled={sending !== null}
+      aria-busy={sending === decision || undefined}
+      onClick={() => send(decision)}
+    >
       {sending === decision ? 'Saving…' : label}
     </button>
   );
@@ -99,7 +105,8 @@ export function DecisionForm({ clientId, campaignId, planId, damaged }: Props) {
         )}
       </div>
       {wrong(false)}
-      {button('send_back', 'Send back with this note')} {button('reject', 'Reject and end this campaign')}
+      {button('send_back', 'Send back with this note')}
+      {button('reject', 'Reject and end this campaign')}
       <p className="small">This cannot be undone here.</p>
     </div>
   );
