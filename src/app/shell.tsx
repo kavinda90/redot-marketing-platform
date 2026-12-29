@@ -12,7 +12,8 @@ interface Props {
 }
 
 export function Shell({ person, current, children }: Props) {
-  const link = (href: Props['current']) => ({ href, 'aria-current': href === current ? ('page' as const) : undefined });
+  // No prefetching: those requests run beside whatever the person presses first on the page.
+  const link = (href: Props['current']) => ({ href, prefetch: false, 'aria-current': href === current ? ('page' as const) : undefined });
   return (
     <div className="shell">
       <a className="skip" href="#main">

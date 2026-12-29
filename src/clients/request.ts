@@ -16,6 +16,7 @@ export async function readRequest(
   request: NextRequest,
   tooLarge: string,
   check: (token: string) => ReturnType<typeof checkRole>,
+  failed = FAILED,
 ): Promise<{ person: Person; body: unknown } | { refused: Response }> {
   const refuse = (status: number, message: string) => ({ refused: reply(status, { message }) });
   const config = settings();
@@ -26,7 +27,7 @@ export async function readRequest(
   try {
     person = await check(request.cookies.get(SESSION_COOKIE)?.value ?? '');
   } catch {
-    return refuse(503, FAILED);
+    return refuse(503, failed);
   }
   if (person === 'forbidden') return refuse(403, 'Your role does not allow that.');
   if (person === 'signed_out') return refuse(401, 'You are signed out. Sign in again in another tab, then send this again.');

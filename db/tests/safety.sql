@@ -37,6 +37,30 @@ select pg_temp.must_fail($$update client_briefs set confirmed_at = now(), confir
 update client_briefs set confirmed_at = now(), confirmed_by = '00000000-0000-0000-0000-000000000001';
 select pg_temp.must_fail($$update client_briefs set data = '{"x":1}'$$, 'cannot change');
 
+-- Confirming writes one audit row, with ids only.
+do $$ begin
+  assert (select count(*) = 1 and bool_and(subject = '00000000-0000-0000-0000-0000000000b1'
+      and detail = '{"by":"00000000-0000-0000-0000-000000000001"}')
+    from audit_log where event = 'brief.confirmed'), 'one row for the confirmed brief';
+end $$;
+
+-- No version's content changes, confirmed or not.
+insert into client_briefs (id, client_id, version, data) values
+  ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-00000000000b', 1, '{}');
+select pg_temp.must_fail(format('update client_briefs set %s where id = %L', change, '00000000-0000-0000-0000-0000000000b2'), 'cannot change')
+from unnest(array['id = gen_random_uuid()', 'data = ''{"x":1}''', 'version = 2',
+  'client_id = ''00000000-0000-0000-0000-00000000000a'', version = 2']) change;
+do $$ begin assert (select count(*) from audit_log where event = 'brief.confirmed') = 1, 'refused changes write no row'; end $$;
+
+-- A brief that arrives already confirmed is audited too.
+insert into client_briefs (id, client_id, version, data, confirmed_by, confirmed_at) values
+  ('00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-00000000000b', 2, '{}', '00000000-0000-0000-0000-000000000001', now());
+do $$ begin
+  assert (select count(*) from audit_log where event = 'brief.confirmed' and subject = '00000000-0000-0000-0000-0000000000b3') = 1;
+  assert not has_function_privilege('rmp_web', 'public.brief_confirmed()', 'execute'), 'public can run brief_confirmed';
+  assert not has_function_privilege('rmp_web', 'public.brief_rules()', 'execute'), 'public can run brief_rules';
+end $$;
+
 -- A plan cannot arrive already approved.
 insert into campaign_plans (id, client_id, campaign_id, version, data, status) values
   ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000c1', 1, '{}', 'approved');
@@ -184,6 +208,7 @@ select pg_temp.propose('from-agent', 'social.publish');
 select pg_temp.must_fail($$insert into approvals (action_id, payload_hash, decision, decided_by) select id, payload_hash, 'approved', '00000000-0000-0000-0000-000000000001' from actions$$, 'permission denied');
 select pg_temp.must_fail($$update actions set status = 'executing'$$, 'permission denied');
 select pg_temp.must_fail($$update campaign_plans set status = 'approved'$$, 'permission denied');
+select pg_temp.must_fail($$update client_briefs set confirmed_at = now(), confirmed_by = '00000000-0000-0000-0000-000000000001'$$, 'permission denied');
 select pg_temp.must_fail($$update spend_limits set daily_cents = 1$$, 'permission denied');
 select pg_temp.must_fail($$update clients set kill_switch = false$$, 'permission denied');
 select pg_temp.must_fail($$update action_types set tier = 'auto'$$, 'permission denied');
