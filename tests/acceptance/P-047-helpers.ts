@@ -2,7 +2,7 @@
 // Render's default user (may create roles, not a superuser), and runners for the two new scripts.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect } from 'vitest';
@@ -53,6 +53,12 @@ export interface Cluster {
   admin: (query: string, database?: string) => Promise<string>;
   url: (user: string, password: string, database: string) => string;
   ownerPassword: string;
+  /** The superuser's URL, for scripts that are run as a superuser. */
+  adminUrl: string;
+  /** Everything the server has written to its log so far. */
+  log: () => string;
+  /** Changes a server setting, or with no value puts its default back. New sessions see it. */
+  set: (setting: string, value?: string) => Promise<void>;
   stop: () => void;
 }
 
@@ -84,6 +90,18 @@ export async function cluster(): Promise<Cluster> {
     url,
     admin,
     ownerPassword,
+    adminUrl: url('boss', superPassword, 'postgres'),
+    log: () => readFileSync(join(dir, 'log'), 'utf8'),
+    async set(setting, value) {
+      await admin(value === undefined ? `alter system reset ${setting}` : `alter system set ${setting} = '${value}'`);
+      await admin('select pg_reload_conf()');
+      // A reload takes a moment to reach new sessions.
+      const wanted = value ?? (await admin(`select boot_val from pg_settings where name = '${setting}'`));
+      for (let tries = 0; (await admin(`show ${setting}`)) !== wanted; tries += 1) {
+        if (tries === 100) throw new Error(`${setting} did not become ${wanted}`);
+        await new Promise((done) => setTimeout(done, 50));
+      }
+    },
     async database(name = `staging_${randomBytes(4).toString('hex')}`) {
       await admin(`create database "${name}" owner rmp_staging_owner`);
       return {
