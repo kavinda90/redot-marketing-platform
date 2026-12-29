@@ -60,6 +60,8 @@ export async function confirmBrief(clientId: string, briefId: string, userId: st
     await tx.$executeRaw`set local statement_timeout = '1200ms'`;
     await tx.$queryRaw`select 1 from clients where id = ${clientId}::uuid for no key update`;
     // Read again under the lock: the role may have been taken away since the request was let in.
+    // Their row is held too, so it cannot be taken away before the update, where the database would refuse it.
+    await tx.$queryRaw`select 1 from users where id = ${userId}::uuid for share`;
     const [person] = await tx.$queryRaw<{ allowed: boolean }[]>`select is_approver(${userId}::uuid) as allowed`;
     if (!person?.allowed) return { result: 'forbidden' as const };
     const row = await tx.client_briefs.findFirst({
