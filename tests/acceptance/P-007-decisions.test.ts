@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { sql } from './P-001-helpers';
 import { page } from './P-003-helpers';
+import { signedIn } from './P-033-helpers';
 import { plan, seed } from './P-006-helpers';
 import {
   UNTOUCHED, addPlan, closeEnvironment, decide, decideInDb, environment, generate, objection, objections, planPath,
@@ -253,8 +254,8 @@ describe('criterion 11: who may decide, and from where', () => {
     const p = await planned(env);
     const { id } = env.w.staff.approver.person;
     for (const [change, back, status] of [
-      [`active = false`, `active = true`, 401],
       [`role = 'viewer'`, `role = 'approver'`, 403],
+      [`active = false`, `active = true`, 401], // last: it also ends the person's sessions
     ] as const) {
       await sql(env.w.stack.owner, `update users set ${change} where id = '${id}'`);
       try {
@@ -263,6 +264,8 @@ describe('criterion 11: who may decide, and from where', () => {
         await sql(env.w.stack.owner, `update users set ${back} where id = '${id}'`);
       }
     }
+    // Signed in again for the tests that follow.
+    env.w.staff.approver.token = (await signedIn(env.w.app, env.w.provider, env.w.staff.approver.person)).token;
     expect(await stored(env, p)).toEqual(UNTOUCHED);
   });
 

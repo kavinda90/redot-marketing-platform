@@ -89,9 +89,10 @@ export function decide(env: Env, clientId: string, planId: string, body: unknown
   else headers['content-length'] = length ?? data.length;
   const began = Date.now();
   const path = `/api/clients/${clientId}/plans/${planId}/decision`;
+  // agent: false gives each request its own connection: a refused half-sent body would break the next request on a shared one.
   return new Promise((resolve, reject) => {
     let answered = false;
-    const req = request({ host: '127.0.0.1', port: w.app.port, path, method: 'POST', headers }, (res) => {
+    const req = request({ host: '127.0.0.1', port: w.app.port, path, method: 'POST', headers, agent: false }, (res) => {
       let text = '';
       res.on('data', (chunk) => (text += chunk));
       res.on('end', () => {
