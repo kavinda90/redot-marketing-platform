@@ -104,7 +104,7 @@ function Plan({ plan, currency }: { plan: CampaignPlan; currency: string }) {
           <Records
             rows={[
               ['Message', theme.message],
-              ['Audience', theme.audience],
+              ['Who it is for', theme.audience],
               ['Why', theme.why],
             ]}
           />
