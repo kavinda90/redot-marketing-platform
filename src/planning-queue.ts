@@ -5,8 +5,9 @@ export const PLANNING_QUEUE = 'planning';
 /**
  * `exclusive` allows one waiting or running job per key, the campaign. No automatic retries: each run is paid.
  * The time is longer than the longest run, so that the key is not freed while paid calls still run.
+ * Finished jobs are never deleted: a deleted job frees its id, and an old page could then start it again.
  */
-export const PLANNING_OPTIONS = { policy: 'exclusive', retryLimit: 0, expireInSeconds: 2_400 } as const;
+export const PLANNING_OPTIONS = { policy: 'exclusive', retryLimit: 0, expireInSeconds: 2_400, deleteAfterSeconds: 0 } as const;
 
 /**
  * The request is the job's id, so one loaded page starts one job at most. Nothing is added either while
