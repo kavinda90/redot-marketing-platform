@@ -29,10 +29,26 @@ function otherLabels(path: string) {
   return label && prefix ? prefix + label.toLowerCase() : label;
 }
 
-/** The name of one question in plain words. A component, so that a server page can use it. */
-export function Question({ path }: { path: string }) {
+function questionFor(path: string) {
   const count = Number(/\.(\d+)\./.exec(path)?.[1] ?? 0) + 1;
   return otherLabels(path) ?? labelFor(`brief.${path}`, sections(count, count));
+}
+
+/** The name of one question in plain words. A component, so that a server page can use it. */
+export function Question({ path }: { path: string }) {
+  return questionFor(path);
+}
+
+/** A saved answer that is not accepted: its question and section. Never the path itself. */
+export function Rejected({ path, section }: { path: string; section?: string }) {
+  const label = questionFor(path);
+  // `labelFor` gives the path back when no question is known.
+  if (label === `brief.${path}`) return section ?? 'Another answer';
+  return (
+    <>
+      {label} <span className="small">{section}</span>
+    </>
+  );
 }
 
 const CHANNELS = ['facebook', 'instagram', 'blog', 'email', 'meta_ads'];

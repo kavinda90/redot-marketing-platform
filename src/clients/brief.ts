@@ -204,6 +204,14 @@ export function readSubmission(body: unknown): { submission: Submission } | { fi
 /** Whether a saved brief matches its schema, so that it can be planned from. */
 export const isComplete = (brief: unknown) => errorsOf(brief).length === 0;
 
+/** The paths of the saved answers the schema does not accept. Answers that are only missing are not among them. */
+export function invalidAnswers(brief: Brief): string[] {
+  const paths = errorsOf(brief)
+    .filter((error) => error.keyword !== 'required' && error.keyword !== 'if')
+    .map((error) => error.instancePath.slice(1).replaceAll('/', '.'));
+  return [...new Set(paths)];
+}
+
 /** What an edit is compared with: the version it was based on, and what the website suggested for it. */
 export interface EditBase {
   currency: string;

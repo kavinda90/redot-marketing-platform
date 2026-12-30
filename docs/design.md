@@ -37,7 +37,7 @@ Poppins 600 for headings, Inter for the rest, both served by the app itself. Tit
 - **Buttons and fields**: at least 44 px high, 8 px corners. Buttons say what happens: "Edit brief", not "OK". Second-choice buttons are white with a grey border; on the dark menu they are clear with a white border and white text.
 - **Menu**: 220 px wide. Links are white and at least 44 px high. The current one also has a white bar on its left.
 - **Links in the page**: text colour, underlined.
-- **Progress**: the count in words, then a bar 8 px high, dark on white. The panel is pink only while something is missing, then a white card.
+- **Progress**: the count in words, then a bar 8 px high, dark on white. The panel is pink only while something is missing or a saved answer is not accepted, then a white card.
 - **Fields**: a visible label above, help or the error below, in words that say how to fix it. Fields keep what was typed.
 - **Field error**: under the field and its help, in the red for wrong text, with a 2 px border of the same red on the input. It says how to fix it.
 - **Notice**: a message about the whole page or form, with 12 px corners. Wrong: the pink ground and rules, with the message in the red for wrong text. Neutral, such as "Saved.": white with a card border. After a refused save it sits above the save button and links to each field.
