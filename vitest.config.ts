@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { availableParallelism } from 'node:os';
-import { configDefaults, defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig, type Plugin } from 'vitest/config';
 
 // These change things the other files share, so they run one at a time, before any other file starts.
 const alone = [
@@ -13,15 +13,28 @@ const alone = [
 // One ID for the whole run, so that the test files build the app only once between them.
 const env = { VITEST_RMP_RUN_ID: randomUUID() };
 
+// In watch mode one process does many runs, so each rerun gets a new ID and builds again.
+const newRunOnRerun: Plugin = {
+  name: 'rmp-new-run-on-rerun',
+  configureVitest({ vitest }) {
+    vitest.onTestsRerun(() => {
+      const runId = randomUUID();
+      for (const project of vitest.projects) project.config.env.VITEST_RMP_RUN_ID = runId;
+    });
+  },
+};
+
 export default defineConfig({
   test: {
     projects: [
       {
         extends: false,
+        plugins: [newRunOnRerun],
         test: { name: 'alone', env, include: alone, maxWorkers: 1, sequence: { groupOrder: 1 } },
       },
       {
         extends: false,
+        plugins: [newRunOnRerun],
         test: {
           name: 'together',
           env,
