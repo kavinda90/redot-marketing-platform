@@ -107,6 +107,12 @@ progress::-moz-progress-bar { background: var(--text); }
 .record dd { margin: 0; font-weight: 500; white-space: pre-wrap; }
 .record dd.small { font-weight: 400; }
 .post { white-space: pre-wrap; background: var(--quote); border-radius: 8px; padding: 12px; }
+.rows .small.block { display: block; margin: 0; }
+
+/* The plan page's decision. */
+.decide button { display: block; width: 100%; margin-top: 8px; }
+/* Here "Approve plan" keeps its label when another button is pressed, so then it fades like the others. */
+.decide .button.primary:disabled:not([aria-busy='true']) { opacity: 0.6; }
 
 /* The client page: what needs doing comes first in the HTML, and from 1000 px sits to the right. */
 .columns { display: flex; flex-direction: column; gap: 8px; }
@@ -164,6 +170,7 @@ fieldset.field { padding: 0 12px 8px; }
   .menu { display: flex; flex: 1 0 auto; flex-basis: auto; }
   .who { margin-top: auto; }
   .title .button { width: auto; }
+  .decide button { width: auto; }
   .wide-record > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); column-gap: 16px; }
   .wide-record dt { grid-row: span 2; }
   .wide-record dd { grid-column: 2; }
@@ -180,5 +187,6 @@ fieldset.field { padding: 0 12px 8px; }
   .columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 32px; }
   .columns > .todo-column { grid-column: 2; grid-row: 1; }
   .columns > .record-column { grid-column: 1; grid-row: 1; }
+  .jump { display: none; }
   .columns > .sticky { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
 }

@@ -2,7 +2,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer, type AddressInfo } from 'node:net';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -113,12 +113,29 @@ export async function dropDb(name: string) {
 }
 
 // ---------------------------------------------------------------- network
+// Each Vitest worker has its own block of ports, below those the system hands out by itself (from 32768
+// on Linux), so that two processes running side by side cannot be given the same one.
+const FIRST_PORT = 20_000;
+const PORTS_EACH = 1_000;
+const BLOCKS = 12;
+const block = FIRST_PORT + ((Number(process.env.VITEST_POOL_ID || 1) - 1) % BLOCKS) * PORTS_EACH;
+// A random start, so that two separate runs on one computer are unlikely to meet.
+let next = randomBytes(2).readUInt16BE() % PORTS_EACH;
+
+const canListen = (port: number, host: string) =>
+  new Promise<boolean>((resolve) => {
+    const server = createServer();
+    server.once('error', () => resolve(false));
+    server.listen(port, host, () => server.close(() => resolve(true)));
+  });
+
 export async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
+  for (let tries = 0; tries < PORTS_EACH; tries += 1) {
+    // Taken before the first await, so that two callers never look at the same port.
+    const port = block + (next++ % PORTS_EACH);
+    if ((await canListen(port, '0.0.0.0')) && (await canListen(port, '127.0.0.1'))) return port;
+  }
+  throw new Error(`No free port from ${block} to ${block + PORTS_EACH - 1}`);
 }
 
 // ---------------------------------------------------------------- repo copies

@@ -41,7 +41,7 @@ Poppins 600 for headings, Inter for the rest, both served by the app itself. Tit
 - **Fields**: a visible label above, help or the error below, in words that say how to fix it. Fields keep what was typed.
 - **Field error**: under the field and its help, in the red for wrong text, with a 2 px border of the same red on the input. It says how to fix it.
 - **Notice**: a message about the whole page or form, with 12 px corners. Wrong: the pink ground and rules, with the message in the red for wrong text. Neutral, such as "Saved.": white with a card border. After a refused save it sits above the save button and links to each field.
-- **Pages without a menu** (sign-in, not found, error): the dark logo, then the title, one or two sentences and the button, in one column up to 420 px wide.
+- **Pages without a menu** (sign-in, not found, error, refusals): the dark logo, then the title, one or two sentences and the button, in one column up to 420 px wide. Refusals are written by the route in `src/app/refusal.ts`: they use the device's own font and repeat a few values from `globals.css`, so change both together.
 - **Records**: question on the left, answer on the right in medium weight, its source after it in small grey text.
 - **Cards**: 12 px corners, no shadow. Use one only to set something apart.
 - **Tables**: scroll in their own box on a phone, or become a list.

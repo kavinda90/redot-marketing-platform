@@ -38,7 +38,7 @@ const isObject = (value: unknown): value is Brief => typeof value === 'object' &
 const join = (path: string, key: string | number) => (path ? `${path}.${key}` : String(key));
 
 /** Says what is wrong with a text, or returns null. */
-function textProblem(value: string, limit: number) {
+export function textProblem(value: string, limit: number) {
   if (value.includes('\0') || /\p{Surrogate}/u.test(value)) return 'Holds a character that cannot be saved.';
   return value.length > limit ? `Must be at most ${limit} characters.` : null;
 }
