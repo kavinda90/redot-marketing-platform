@@ -1,0 +1,151 @@
+// The automatic checks on a draft. Pure code. A false alarm costs a rewrite; a miss reaches a human unmarked.
+export type DraftChannel = 'facebook' | 'instagram' | 'blog' | 'email';
+
+/** The fields of a schema-valid draft. Which of the texts are there depends on the channel. */
+export interface Draft {
+  text?: string;
+  hashtags?: string[];
+  title?: string;
+  summary?: string;
+  body?: string;
+  subject?: string;
+  preview_text?: string;
+  button_label?: string;
+  image_idea?: string;
+  facts: { claim: string; quote: string }[];
+  needs_from_client: string[];
+}
+
+type Field = Exclude<keyof Draft, 'hashtags' | 'facts' | 'needs_from_client'>;
+const POST = { limits: { text: 2000 }, hashtags: 3 };
+const RULES: Record<DraftChannel, { limits: Partial<Record<Field, number>>; hashtags?: number }> = {
+  facebook: POST,
+  instagram: { ...POST, hashtags: 10 },
+  blog: { limits: { title: 70, summary: 160, body: 12_000 } },
+  email: { limits: { subject: 60, preview_text: 100, body: 5000, button_label: 30 } },
+};
+
+const flat = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
+
+// The lookbehind starts a match only at the start of a run, which keeps a long run without @ fast.
+const EMAIL = /(?<![^\s@<>()[\]"',;:])[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.\p{L}{2,}/gu;
+const HTML = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>|<!--/gi;
+
+// The label may hold one pair of brackets, and the target pairs of parentheses.
+const LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?[^()]*\)/g;
+const DEFINITION = /^ {0,3}\[([^\]]+)\]:[ \t]*<?((?:https?:|www\.)[^\s>]*)>?.*$/gim;
+const ADDRESS =
+  /(?:https?:\/\/|www\.)[^\s<>"'`[\]]+|(?<![\p{L}\p{N}@.-])(?:[a-z0-9-]+\.)+(?:com|ca|net|org|io|co|shop|store|info|biz)(?![\p{L}\p{N}-])(?:\/[^\s<>"'`[\]]*)?/giu;
+
+/** Without the punctuation around it or a final `/`, and with the scheme and host in lower case. */
+function address(found: string) {
+  let url = found;
+  for (;;) {
+    const last = url.at(-1) ?? '';
+    const unopened = last === ')' && url.split('(').length < url.split(')').length;
+    if (!unopened && !'.,;:!?*_~'.includes(last || ' ')) break;
+    url = url.slice(0, -1);
+  }
+  return url.replace(/\/$/, '').replace(/^(?:https?:\/\/)?[^/?#]+/i, (start) => start.toLowerCase());
+}
+
+/** The addresses and placeholders of one text, and the text without its addresses. */
+function parts(text: string) {
+  const labels = new Set<string>();
+  const targets: string[] = [];
+  let rest = text.replace(DEFINITION, (_all, label: string, target: string) => {
+    labels.add(flat(label));
+    targets.push(target);
+    return '';
+  });
+  rest = rest.replace(LINK, (_all, label: string, target: string) => {
+    targets.push(target);
+    return label;
+  });
+  // A reference link: [label][reference] or [reference].
+  rest = rest.replace(/\[([^[\]]*)\](?:\[([^[\]]*)\])?/g, (all, label: string, reference?: string) =>
+    labels.has(flat(reference || label)) ? label : all,
+  );
+  const plain = rest.replace(EMAIL, ' ');
+  const addresses = [...targets.filter((t) => !t.startsWith('mailto:')), ...(plain.match(ADDRESS) ?? [])];
+  return {
+    addresses: addresses.map((found) => ({ found, url: address(found) })),
+    placeholders: rest.match(/\[[^[\]]*\]/g) ?? [],
+    words: plain.replace(ADDRESS, ' '),
+  };
+}
+
+const NUMBER = String.raw`(?:\d{1,3}(?:[ \u00a0\u202f]\d{3}(?!\d))+|\d+)(?:[.,]\d+)*`;
+const RANGE = `${NUMBER}(?:\\s?[-–—]\\s?${NUMBER})?`;
+const CODE = '(?:CAD|USD|EUR|GBP|AUD|NZD|CHF|JPY|CNY|INR|MXN|BRL)';
+const BEFORE = `(?:\\p{Sc}|(?<!\\p{L})${CODE})\\s?`;
+const AFTER = `\\s?(?:\\p{Sc}|[%％]|(?:${CODE}|[Pp]er ?cent|PER ?CENT|[Dd]ollars?|DOLLARS?|[Ee]uros?|EUROS?|[Cc]ents?)(?!\\p{L}))`;
+const PRICE = new RegExp(`${BEFORE}${RANGE}(?:${AFTER})?|(?<![\\d.,])${RANGE}${AFTER}`, 'gu');
+const NUMBERS = new RegExp(NUMBER, 'g');
+
+/** The number a text such as 1,200.50 or 47,99 stands for. */
+function amount(written: string) {
+  const digits = written.replace(/\s/g, '');
+  const dot = digits.lastIndexOf('.');
+  const comma = digits.lastIndexOf(',');
+  if (comma > dot && !(dot === -1 && /,\d{3}$/.test(digits))) {
+    return Number(`${digits.slice(0, comma).replace(/[.,]/g, '')}.${digits.slice(comma + 1)}`);
+  }
+  const whole = digits.replaceAll(',', '');
+  return Number(whole.split('.').length > 2 ? whole.replaceAll('.', '') : whole);
+}
+
+/** Every number in a text. Digits split by spaces count both together and apart, and dates do not count. */
+const numbersIn = (text: string) =>
+  (text.replace(/\d{4}-\d{2}-\d{2}/g, ' ').match(NUMBERS) ?? []).flatMap((n) => [n, ...n.split(/\s/)]).map(amount);
+
+/** What is wrong with the draft, one message for each broken rule and text. `known` is what the writer was told. */
+export function draftProblems(channel: DraftChannel, draft: Draft, known: string[], bannedClaims: string[]): string[] {
+  const problems = new Set<string>();
+  const { limits, hashtags: mostTags } = RULES[channel];
+  const knownFlat = known.map(flat);
+  const knownNumbers = new Set(known.flatMap(numbersIn));
+  const knownUrls = new Set(known.flatMap((text) => parts(text).addresses.map((a) => a.url)));
+  for (const url of [...knownUrls]) knownUrls.add(url.replace(/^https?:\/\//i, ''));
+
+  for (const [field, limit] of Object.entries(limits)) {
+    const length = [...(draft[field as Field] ?? '')].length;
+    if (length > limit) problems.add(`${field} has ${length} characters; the most is ${limit}.`);
+  }
+
+  // What may be seen by the public. `facts` and `needs_from_client` are notes to staff.
+  const shown = [...Object.keys(limits).map((field) => draft[field as Field]), draft.image_idea, ...(draft.hashtags ?? [])];
+  for (const text of shown) {
+    if (!text) continue;
+    for (const claim of bannedClaims) {
+      if (flat(claim) && flat(text).includes(flat(claim))) problems.add(`Banned claim: "${claim}".`);
+    }
+    const { addresses, placeholders, words } = parts(text);
+    for (const [price] of words.matchAll(PRICE)) {
+      if ((price.match(NUMBERS) ?? []).some((n) => !knownNumbers.has(amount(n)))) {
+        problems.add(`The price or percentage "${price}" is not in the brief or client assets.`);
+      }
+    }
+    for (const { found, url } of addresses) {
+      if (!knownUrls.has(url)) problems.add(`The web address "${found}" is not in the brief or client assets.`);
+    }
+    for (const found of text.match(EMAIL) ?? []) problems.add(`Email address: "${found}".`);
+    for (const found of text.match(HTML) ?? []) problems.add(`HTML tag: "${found}".`);
+    for (const found of placeholders) problems.add(`Placeholder: "${found}".`);
+  }
+
+  if (mostTags !== undefined) {
+    const listed = (draft.hashtags ?? []).flatMap((tag) => tag.split(/[\s#,]+/).filter(Boolean)).map(flat);
+    const inText = [...parts(draft.text ?? '').words.matchAll(/(?<![\p{L}\p{N}&])#(\p{N}*[\p{L}_][\p{L}\p{M}\p{N}_]*)/gu)];
+    const extra = new Set(inText.map((match) => flat(match[1]!)).filter((tag) => !listed.includes(tag)));
+    const count = listed.length + extra.size;
+    if (count > mostTags) problems.add(`${count} hashtags; the most on ${channel} is ${mostTags}.`);
+  }
+
+  for (const { quote } of draft.facts) {
+    if (!flat(quote) || !knownFlat.some((text) => text.includes(flat(quote)))) {
+      problems.add(`The quote "${quote}" is not in the brief or client assets.`);
+    }
+  }
+  return [...problems];
+}

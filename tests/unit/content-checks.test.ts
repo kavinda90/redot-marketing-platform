@@ -1,0 +1,38 @@
+import { describe, expect, test } from 'vitest';
+import { draftProblems, type Draft, type DraftChannel } from '../../src/agents/content-checks';
+
+const KNOWN = ['Boxes cost $1,200 or 47,99 €, 15% off. Offer until 2027-05-09.', 'https://www.bakery.test/Menu'];
+const check = (over: Partial<Draft>, channel: DraftChannel = 'facebook') =>
+  draftProblems(channel, { text: 'Bread.', facts: [], needs_from_client: [], ...over }, KNOWN, ['Cures anything']);
+
+describe('prices and percentages', () => {
+  test.each(['$1200', '1 200 $', '47,99 €', '€47.99', '15 percent', '15 per cent', 'CAD 1,200.00', '2 pounds of rye'])(
+    '%j is accepted',
+    (text) => expect(check({ text })).toEqual([]),
+  );
+
+  test.each(['99$', '99 dollars', 'USD 99', '99 CAD', '10-15%', '$15–99', '$9', '5 %', 'CA$2027'])('%j is a problem', (text) => {
+    expect(check({ text })).toHaveLength(1);
+  });
+});
+
+describe('web addresses', () => {
+  test.each(['www.bakery.test/Menu', 'See (https://WWW.bakery.test/Menu/).', 'Read [menu][m].\n\n[m]: https://www.bakery.test/Menu'])(
+    '%j is accepted',
+    (body) => expect(check({ body }, 'blog')).toEqual([]),
+  );
+
+  test.each(['Visit elsewhere.com/free today', '[Order](URL)', '[Order](/free)', 'https://www.bakery.test/menu'])(
+    '%j is a problem',
+    (body) => expect(check({ body }, 'blog')).toHaveLength(1),
+  );
+});
+
+test('hashtags written in the text count, and one listed twice does not', () => {
+  expect(check({ text: 'We are #1. #a #b #c', hashtags: ['#a', '#b', '#c'] })).toEqual([]);
+  expect(check({ text: '#d', hashtags: ['#a #b #c'] })).toHaveLength(1);
+});
+
+test('notes to staff are not checked as published text', () => {
+  expect(check({ needs_from_client: ['May we say it cures anything, for $99? [ask]'] })).toEqual([]);
+});
