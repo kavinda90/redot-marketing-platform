@@ -54,3 +54,28 @@ describe('criterion 3: web addresses with letters outside English', () => {
     expect(check(`Visit ${url} today`, ['https://bakery.test']).join('\n')).toContain(url);
   });
 });
+
+// A client's currency may be any two-decimal one (`currencies()` in src/clients/brief.ts).
+describe('criterion 3: prices in other currencies the platform accepts', () => {
+  test.each(['99 SEK', 'SGD 99', 'HKD 99', 'NOK 99', '99 DKK', 'ZAR 99', 'PLN 99', 'AED 99', '99 kr', '99 zł'])(
+    'criterion 3: an unknown price is named: %s',
+    (price) => {
+      expect(check(`A box is ${price} today`, ['Bread.']).join('\n')).toContain('99');
+    },
+  );
+});
+
+describe('criterion 3: percentages written in words in French, Spanish and German', () => {
+  test.each(['99 pour cent', '99 por ciento', '99 Prozent'])('criterion 3: an unknown percentage is named: %s', (percent) => {
+    expect(check(`${percent} off`, ['Bread.']).join('\n')).toContain('99');
+  });
+});
+
+describe('criterion 3: HTML tags', () => {
+  test.each(['<img/src=x onerror=alert(1)>', '<svg/onload=alert(1)>'])(
+    'criterion 3: a tag with a slash before its attributes is named: %s',
+    (tag) => {
+      expect(check(`Bread ${tag} today`, ['Bread.']).join('\n')).toContain('HTML tag');
+    },
+  );
+});
