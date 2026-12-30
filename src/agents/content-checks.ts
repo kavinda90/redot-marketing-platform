@@ -34,8 +34,17 @@ const HTML = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>|<!--/gi;
 // The label may hold one pair of brackets, and the target pairs of parentheses.
 const LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?[^()]*\)/g;
 const DEFINITION = /^ {0,3}\[([^\]]+)\]:[ \t]*<?((?:https?:|www\.)[^\s>]*)>?.*$/gim;
-const ADDRESS =
-  /(?:https?:\/\/|www\.)[^\s<>"'`[\]]+|(?<![\p{L}\p{N}@.-])(?:[a-z0-9-]+\.)+(?:com|ca|net|org|io|co|shop|store|info|biz)(?![\p{L}\p{N}-])(?:\/[^\s<>"'`[\]]*)?/giu;
+const anyCase = (pattern: string) => pattern.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
+const HOST = String.raw`(?<![\p{L}\p{N}@.-])(?:[A-Za-z0-9-]+\.)+`;
+// Any two-letter country ending, but not a capitalised one: "today.We" is a missing space.
+const ENDING = `(?:${anyCase('com|net|org|shop|store|info|biz|app|dev|online|site|xyz|link|page|blog|club|cafe|bakery')}|[a-z]{2}|[A-Z]{2})`;
+const PATH = String.raw`\/[^\s<>"'\x60[\]]*`;
+// With a scheme or `www.`; a bare host with a known ending; or a bare host with any ending and a path.
+const ADDRESS = new RegExp(
+  String.raw`(?:${anyCase('https?')}:\/\/|${anyCase('www')}\.)[^\s<>"'\x60[\]]+` +
+    String.raw`|${HOST}${ENDING}(?![\p{L}\p{N}-])(?:${PATH})?|${HOST}[A-Za-z]{2,}${PATH}`,
+  'gu',
+);
 
 /** Without the punctuation around it or a final `/`, and with the scheme and host in lower case. */
 function address(found: string) {
@@ -75,11 +84,14 @@ function parts(text: string) {
   };
 }
 
-const NUMBER = String.raw`(?:\d{1,3}(?:[ \u00a0\u202f]\d{3}(?!\d))+|\d+)(?:[.,]\d+)*`;
+// The last alternative is a price written without its zero, as in $.99.
+const NUMBER = String.raw`(?:(?:\d{1,3}(?:[ \u00a0\u202f]\d{3}(?!\d))+|\d+)(?:[.,]\d+)*|(?<![\p{L}\p{N}.,])\.\d+)`;
 const RANGE = `${NUMBER}(?:\\s?[-–—]\\s?${NUMBER})?`;
 const CODE = '(?:CAD|USD|EUR|GBP|AUD|NZD|CHF|JPY|CNY|INR|MXN|BRL)';
 const BEFORE = `(?:\\p{Sc}|(?<!\\p{L})${CODE})\\s?`;
-const AFTER = `\\s?(?:\\p{Sc}|[%％]|(?:${CODE}|[Pp]er ?cent|PER ?CENT|[Dd]ollars?|DOLLARS?|[Ee]uros?|EUROS?|[Cc]ents?)(?!\\p{L}))`;
+const UNIT = `(?:${CODE}|[Pp]er ?cent|PER ?CENT|[Dd]ollars?|DOLLARS?|[Ee]uros?|EUROS?|[Cc]ents?)(?!\\p{L})`;
+// A word may be joined by a hyphen, as in "a 15-percent discount".
+const AFTER = `(?:\\s?(?:\\p{Sc}|[%％])|[\\s-]?${UNIT})`;
 const PRICE = new RegExp(`${BEFORE}${RANGE}(?:${AFTER})?|(?<![\\d.,])${RANGE}${AFTER}`, 'gu');
 const NUMBERS = new RegExp(NUMBER, 'g');
 
@@ -121,7 +133,8 @@ export function draftProblems(channel: DraftChannel, draft: Draft, known: string
       if (flat(claim) && flat(text).includes(flat(claim))) problems.add(`Banned claim: "${claim}".`);
     }
     const { addresses, placeholders, words } = parts(text);
-    for (const [price] of words.matchAll(PRICE)) {
+    // Without Markdown emphasis, which would split "**15**%".
+    for (const [price] of words.replace(/[*_~]/g, '').matchAll(PRICE)) {
       if ((price.match(NUMBERS) ?? []).some((n) => !knownNumbers.has(amount(n)))) {
         problems.add(`The price or percentage "${price}" is not in the brief or client assets.`);
       }

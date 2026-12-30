@@ -36,3 +36,12 @@ test('hashtags written in the text count, and one listed twice does not', () => 
 test('notes to staff are not checked as published text', () => {
   expect(check({ needs_from_client: ['May we say it cures anything, for $99? [ask]'] })).toEqual([]);
 });
+
+test('a missing space after a sentence is not a web address, and capitals do not hide one', () => {
+  expect(check({ body: 'Fresh bread today.We bake daily, e.g. rye.' }, 'blog')).toEqual([]);
+  expect(check({ body: 'Visit ELSEWHERE.DE or Elsewhere.Com today' }, 'blog')).toHaveLength(2);
+});
+
+test('an address with an unlisted ending is named when it has a path', () => {
+  expect(check({ body: 'See elsewhere.limited/offer' }, 'blog')).toHaveLength(1);
+});
