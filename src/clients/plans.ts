@@ -57,12 +57,15 @@ export async function listCampaigns(clientId: string) {
       id: true,
       name: true,
       status: true,
+      brief_id: true,
       campaign_plans: { orderBy: { version: 'desc' }, take: 1, select: { version: true, status: true } },
     },
   });
-  return found.map(({ id, name, status, campaign_plans: [plan] }) => ({
+  return found.map(({ id, name, status, brief_id, campaign_plans: [plan] }) => ({
     id,
     name,
+    status,
+    briefId: brief_id,
     plan: plan && { version: plan.version, state: planState(plan.status, true, status) },
   }));
 }

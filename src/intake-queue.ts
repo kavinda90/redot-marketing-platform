@@ -31,7 +31,8 @@ async function start() {
   return boss;
 }
 
-const queue = () =>
+/** Shared with the planning queue, so that the app holds one connection to the queue. */
+export const queue = () =>
   (started ??= start().catch((error: Error) => {
     started = undefined;
     throw error;

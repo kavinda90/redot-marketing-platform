@@ -4,8 +4,10 @@ import { requireRole } from '../../../../../auth/session';
 import { fromCents } from '../../../../../clients/money';
 import { readObjections, type Reading } from '../../../../../clients/objections';
 import { isPlan, readCampaign, type CampaignPlan } from '../../../../../clients/plans';
+import { planningStatus, type PlanningStatus } from '../../../../../planning-queue';
 import { Panel } from '../../../../parts';
 import { Shell } from '../../../../shell';
+import { StartPlanning } from '../../../../start-planning';
 import { DecisionForm } from './form';
 
 const CHANNELS: Record<string, string> = {
@@ -152,6 +154,46 @@ function Plan({ plan, currency }: { plan: CampaignPlan; currency: string }) {
   );
 }
 
+type Status = PlanningStatus | { state: 'unknown' } | undefined;
+
+const SENTENCES = {
+  waiting: 'Planning is waiting to start. Reload this page to see the result.',
+  running: 'Planning is running. It can take several minutes. Reload this page to see the result.',
+  finished: 'Planning has finished. Reload this page to see the plan.',
+  unknown: 'The planning status is unknown, because the job queue did not answer.',
+};
+
+/** The status in words and, when this person can ask for planning now, the button. */
+function Planning({
+  title,
+  status,
+  idle,
+  action,
+  label,
+  version,
+  approver,
+}: {
+  title: string;
+  status: Status;
+  idle: string;
+  action: string;
+  label: string;
+  version: number;
+  approver: boolean;
+}) {
+  const button = approver && (!status || status.state === 'failed' || status.state === 'unknown');
+  return (
+    <Panel title={title} todo={button}>
+      {status?.state === 'failed' ? (
+        <p className="wrong">{`Planning failed: ${status.reason}.`}</p>
+      ) : (
+        <p>{status && status.state !== 'earlier' ? SENTENCES[status.state] : idle}</p>
+      )}
+      {button && <StartPlanning action={action} label={label} version={version} />}
+    </Panel>
+  );
+}
+
 export default async function PlanPage({ params }: { params: Promise<{ id: string; campaignId: string }> }) {
   const person = await requireRole('viewer');
   const { id, campaignId } = await params;
@@ -167,17 +209,41 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       <h1>{campaign.name}</h1>
     </>
   );
+  const approver = person.role !== 'viewer';
+  // Planning can be asked for: the campaign has no plan, or its newest one was sent back.
+  const due = campaign.status === 'planning' && (!newest || newest.state === 'sent back');
+  // The rest of the page works without the queue.
+  const status: Status = due
+    ? await planningStatus(id, campaignId, newest?.decided_at).catch(() => ({ state: 'unknown' as const }))
+    : undefined;
+  const planning = { status, approver, action: `/api/clients/${id}/campaigns/${campaignId}/plan` };
   if (!newest) {
     return (
       <Shell person={person} current="/clients">
         {top}
-        <p>No plan yet.</p>
+        {due ? (
+          <div className="columns">
+            <div className="todo-column">
+              <Planning
+                {...planning}
+                title="Planning"
+                idle={`Planning has not started yet.${approver ? '' : ' An approver or owner can start it.'}`}
+                label="Start planning"
+                version={0}
+              />
+            </div>
+            <div className="record-column">
+              <p>No plan yet.</p>
+            </div>
+          </div>
+        ) : (
+          <p>No plan yet.</p>
+        )}
       </Shell>
     );
   }
 
   const plan = isPlan(newest.data) ? newest.data : null;
-  const approver = person.role !== 'viewer';
   const waiting = newest.state === 'waiting for a decision';
   const open = waiting && campaign.status === 'planning';
   const canDecide = open && approver;
@@ -193,6 +259,15 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       </p>
       <div className="columns">
         <div className="todo-column">
+          {due && (
+            <Planning
+              {...planning}
+              title="Next version"
+              idle="The next version starts when an approver or owner asks for it."
+              label="Plan again"
+              version={newest.version}
+            />
+          )}
           <Panel title="Critic's objections">
             <Objections version={newest.version} reading={reading} canDecide={canDecide} />
           </Panel>
@@ -216,7 +291,6 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
                   {capital(newest.state)} by {newest.decidedBy} on {decidedOn(newest.decided_at)}.
                 </p>
                 {newest.note && <p className="post">{newest.note}</p>}
-                {newest.state === 'sent back' && <p>The next version does not start by itself yet.</p>}
                 {newest.state === 'rejected' && <p>This campaign has ended.</p>}
               </>
             )}
