@@ -114,7 +114,7 @@ describe('criterion 2: Past posts, Draft brief and the cards', () => {
       const past = found.at(-1)!;
       expect(past.level).toBe('H2');
       expect(spacing(past)).toEqual(form);
-      expect(await headings('main h2')).toEqual(['Missing required answers', 'Suggestions', 'Draft brief', 'Past posts']);
+      expect(await headings('main h2')).toEqual(['Missing required answers', 'Campaigns', 'Suggestions', 'Draft brief', 'Past posts']);
       const inside = await b.evaluate<string>(
         `[...document.querySelectorAll('.record-column h2')].find((h) => h.textContent === 'Past posts').parentElement.innerText`,
       );
