@@ -26,6 +26,8 @@ const RULES: Record<DraftChannel, { limits: Partial<Record<Field, number>>; hash
 };
 
 const flat = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
+/** As a reader sees it: no Markdown emphasis or code marks, and straight apostrophes. */
+const asRead = (text: string) => flat(text.replace(/[*_~`]/g, '').replace(/[‘’ʼ]/g, "'"));
 
 // The lookbehind starts a match only at the start of a run, which keeps a long run without @ fast.
 const EMAIL = /(?<![^\s@<>()[\]"',;:])[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.\p{L}{2,}/gu;
@@ -35,14 +37,14 @@ const HTML = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>|<!--/gi;
 const LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?[^()]*\)/g;
 const DEFINITION = /^ {0,3}\[([^\]]+)\]:[ \t]*<?((?:https?:|www\.)[^\s>]*)>?.*$/gim;
 const anyCase = (pattern: string) => pattern.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
-const HOST = String.raw`(?<![\p{L}\p{N}@.-])(?:[A-Za-z0-9-]+\.)+`;
+const HOST = String.raw`(?<![\p{L}\p{M}\p{N}@.-])(?:[\p{L}\p{M}\p{N}-]+\.)+`;
 // Any two-letter country ending, but not a capitalised one: "today.We" is a missing space.
 const ENDING = `(?:${anyCase('com|net|org|shop|store|info|biz|app|dev|online|site|xyz|link|page|blog|club|cafe|bakery')}|[a-z]{2}|[A-Z]{2})`;
 const PATH = String.raw`\/[^\s<>"'\x60[\]]*`;
 // With a scheme or `www.`; a bare host with a known ending; or a bare host with any ending and a path.
 const ADDRESS = new RegExp(
   String.raw`(?:${anyCase('https?')}:\/\/|${anyCase('www')}\.)[^\s<>"'\x60[\]]+` +
-    String.raw`|${HOST}${ENDING}(?![\p{L}\p{N}-])(?:${PATH})?|${HOST}[A-Za-z]{2,}${PATH}`,
+    String.raw`|${HOST}${ENDING}(?![\p{L}\p{M}\p{N}-])(?:${PATH})?|${HOST}\p{L}{2,}${PATH}`,
   'gu',
 );
 
@@ -81,6 +83,7 @@ function parts(text: string) {
     addresses: addresses.map((found) => ({ found, url: address(found) })),
     placeholders: rest.match(/\[[^[\]]*\]/g) ?? [],
     words: plain.replace(ADDRESS, ' '),
+    linksAsLabels: rest,
   };
 }
 
@@ -129,10 +132,13 @@ export function draftProblems(channel: DraftChannel, draft: Draft, known: string
   const shown = [...Object.keys(limits).map((field) => draft[field as Field]), draft.image_idea, ...(draft.hashtags ?? [])];
   for (const text of shown) {
     if (!text) continue;
+    const { addresses, placeholders, words, linksAsLabels } = parts(text);
+    // The text as written too, so that a claim inside a link target still counts.
+    const readings = [text, linksAsLabels].map(asRead);
     for (const claim of bannedClaims) {
-      if (flat(claim) && flat(text).includes(flat(claim))) problems.add(`Banned claim: "${claim}".`);
+      const wanted = asRead(claim);
+      if (wanted && readings.some((reading) => reading.includes(wanted))) problems.add(`Banned claim: "${claim}".`);
     }
-    const { addresses, placeholders, words } = parts(text);
     // Without Markdown emphasis, which would split "**15**%".
     for (const [price] of words.replace(/[*_~]/g, '').matchAll(PRICE)) {
       if ((price.match(NUMBERS) ?? []).some((n) => !knownNumbers.has(amount(n)))) {

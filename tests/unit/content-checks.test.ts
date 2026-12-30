@@ -45,3 +45,17 @@ test('a missing space after a sentence is not a web address, and capitals do not
 test('an address with an unlisted ending is named when it has a path', () => {
   expect(check({ body: 'See elsewhere.limited/offer' }, 'blog')).toHaveLength(1);
 });
+
+test('a banned claim is found in code marks, a reference link or a link target', () => {
+  for (const body of ['It `cures` anything.', 'It [cures][m] anything.\n\n[m]: https://www.bakery.test/Menu']) {
+    expect(check({ body }, 'blog')).toEqual(['Banned claim: "Cures anything".']);
+  }
+  const problems = draftProblems('blog', { body: '[Why](https://a.test/best-bread)', facts: [], needs_from_client: [] }, ['https://a.test/best-bread'], ['best-bread']);
+  expect(problems).toEqual(['Banned claim: "best-bread".']);
+});
+
+test('a known address with non-English letters is accepted, also with decomposed accents', () => {
+  for (const host of ['bäckerei.de', 'café-rosé.com'.normalize('NFD')]) {
+    expect(draftProblems('blog', { body: `Visit ${host} today`, facts: [], needs_from_client: [] }, [`https://${host}`], [])).toEqual([]);
+  }
+});
