@@ -2,7 +2,7 @@
 import { suggestionsFor } from '../agents/intake';
 import { db } from '../db';
 import type { Prisma } from '../generated/prisma/client';
-import { isVersion, type EditBase, type Submission } from './brief';
+import { invalidAnswers, isComplete, isVersion, missingAnswers, type EditBase, type Submission } from './brief';
 
 /** All or nothing. False when this submission id was saved before; nothing is changed then. */
 export async function saveClient(submission: Submission, userId: string): Promise<boolean> {
@@ -50,6 +50,36 @@ export async function saveBrief(clientId: string, version: number, brief: Record
   });
 }
 
+/**
+ * Confirms the brief with this id, only if it is this client's newest and passes the schema.
+ * Takes the same lock as `saveBrief`, so that a save and a confirm take turns.
+ */
+export async function confirmBrief(clientId: string, briefId: string, userId: string) {
+  const client = await db('web');
+  return client.$transaction(async (tx) => {
+    await tx.$executeRaw`set local statement_timeout = '1200ms'`;
+    await tx.$queryRaw`select 1 from clients where id = ${clientId}::uuid for no key update`;
+    // Read again under the lock: the role may have been taken away since the request was let in.
+    // Their row is held too, so it cannot be taken away before the update, where the database would refuse it.
+    await tx.$queryRaw`select 1 from users where id = ${userId}::uuid for share`;
+    const [person] = await tx.$queryRaw<{ allowed: boolean }[]>`select is_approver(${userId}::uuid) as allowed`;
+    if (!person?.allowed) return { result: 'forbidden' as const };
+    const row = await tx.client_briefs.findFirst({
+      where: { id: briefId, client_id: clientId },
+      select: { data: true, version: true, confirmed_at: true },
+    });
+    if (!row) return { result: 'not_found' as const };
+    const newest = await tx.client_briefs.aggregate({ where: { client_id: clientId }, _max: { version: true } });
+    if (newest._max.version !== row.version) return { result: 'stale' as const };
+    if (row.confirmed_at) return { result: 'already' as const, version: row.version };
+    const brief = row.data as Record<string, unknown>;
+    if (!isComplete(brief)) return { result: 'incomplete' as const, missing: missingAnswers(brief), invalid: invalidAnswers(brief) };
+    await tx.$executeRaw`update client_briefs set confirmed_by = ${userId}::uuid, confirmed_at = now()
+      where id = ${briefId}::uuid and client_id = ${clientId}::uuid`;
+    return { result: 'confirmed' as const, version: row.version };
+  });
+}
+
 /** What `readEdit` compares an edit with. Null for an unknown client. */
 export async function readEditBase(id: string, version: unknown): Promise<EditBase | null> {
   const found = await readClient(id);
@@ -74,7 +104,7 @@ export async function readClient(id: string) {
   const found = await client.clients.findUnique({ where: { id }, select: { name: true, status: true, timezone: true, currency: true } });
   if (!found) return null;
   const brief = await client.client_briefs.findFirst({ where: { client_id: id }, orderBy: { version: 'desc' },
-    select: { data: true, version: true, confirmed_at: true },
+    select: { id: true, data: true, version: true, confirmed_at: true, users: { select: { name: true } } },
   });
   const posts = await client.client_assets.findMany({
     where: { client_id: id, kind: 'past_post' },
@@ -91,7 +121,10 @@ export async function readClient(id: string) {
     intake,
     brief: (brief?.data ?? {}) as Record<string, unknown>,
     version: brief?.version,
+    briefId: brief?.id,
     confirmed: Boolean(brief?.confirmed_at),
+    confirmedBy: brief?.users?.name,
+    confirmedAt: brief?.confirmed_at,
     posts,
   };
 }
