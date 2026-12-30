@@ -29,3 +29,28 @@ describe('criterion 3: prices and percentages', () => {
     },
   );
 });
+
+describe('criterion 3: banned claims that read word for word', () => {
+  const banned = (body: string, claim: string) =>
+    draftProblems('blog', { body, facts: [], needs_from_client: [] }, ['Bread. https://bakery.test'], [claim]);
+
+  test.each(['Our bread **cures** anything.', 'Our bread _cures_ anything.', 'Our bread [cures](https://bakery.test) anything.'])(
+    'criterion 3: a banned claim split by Markdown is named: %j',
+    (body) => {
+      expect(banned(body, 'cures anything').join('\n')).toContain('cures anything');
+    },
+  );
+
+  test.each([
+    ['We’re the best bakery.', "we're the best"],
+    ["We're the best bakery.", 'we’re the best'],
+  ])('criterion 3: a curly apostrophe does not hide a banned claim: %j', (body, claim) => {
+    expect(banned(body, claim).join('\n')).toContain(claim);
+  });
+});
+
+describe('criterion 3: web addresses with letters outside English', () => {
+  test.each(['bäckerei.de', 'café-rosé.com'])('criterion 3: an unknown address is named: %s', (url) => {
+    expect(check(`Visit ${url} today`, ['https://bakery.test']).join('\n')).toContain(url);
+  });
+});
