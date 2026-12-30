@@ -137,7 +137,7 @@ function Plan({ plan, currency }: { plan: CampaignPlan; currency: string }) {
       <Records
         rows={plan.evidence.map(({ claim, basis, url }) => [
           claim,
-          basis === 'client' ? 'From the client' : basis === 'source' ? `From a source: ${url}` : 'Assumption, not checked',
+          `${basis === 'client' ? 'From the client' : basis === 'source' ? 'From a source' : 'Assumption, not checked'}${url ? `: ${url}` : ''}`,
         ])}
       />
       <h2>Risks</h2>
