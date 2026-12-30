@@ -1,12 +1,73 @@
 // Shared by the health tests: the built app, its /health page read over HTTP, and stand-in servers.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect } from 'vitest';
 import { BLANK, ROOT, cleanEnv, freePort, kill, killAll, run, start, until } from './P-001-helpers';
 
 const servers: { server: Server; sockets: Set<Socket> }[] = [];
 
+const BUILD_MS = 400_000;
+
+interface Build {
+  code: number | null;
+  output: string;
+}
+
+const npmBuild = (): Promise<Build> => run('npm', ['run', 'build'], cleanEnv(BLANK), ROOT, BUILD_MS);
+
+function read(path: string) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function alive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * One build for the whole Vitest run. vitest.config.ts gives each run an ID; the first caller takes
+ * the lock, builds, and records the result, and the others wait for that record.
+ */
+async function buildOnce(runId: string): Promise<Build> {
+  const lock = join(tmpdir(), `rmp-build-${runId}`);
+  const record = join(lock, 'result.json');
+  const owner = join(lock, 'pid');
+  try {
+    mkdirSync(lock);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    let found: string | undefined;
+    await until('another test file to build the app', BUILD_MS, () => {
+      if ((found = read(record))) return true;
+      const pid = Number(read(owner));
+      if (!pid || alive(pid)) return false;
+      // It may have written the result and left between the two looks.
+      if ((found = read(record))) return true;
+      throw new Error(`The process building the app (pid ${pid}) died before the build finished.`);
+    });
+    return JSON.parse(found!) as Build;
+  }
+  writeFileSync(owner, String(process.pid));
+  const build = await npmBuild();
+  // Renamed into place, so that nobody reads half a record.
+  writeFileSync(`${record}.tmp`, JSON.stringify(build));
+  renameSync(`${record}.tmp`, record);
+  return build;
+}
+
 export async function buildApp() {
-  const build = await run('npm', ['run', 'build'], cleanEnv(BLANK), ROOT, 400_000);
+  const runId = process.env.VITEST_RMP_RUN_ID;
+  const build = runId ? await buildOnce(runId) : await npmBuild();
   expect(build.code, `npm run build without any database URL failed:\n${build.output}`).toBe(0);
 }
 
