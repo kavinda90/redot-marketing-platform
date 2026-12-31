@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { draftProblems, type Draft, type DraftChannel } from '../../src/agents/content-checks';
+import { currencies } from '../../src/clients/brief';
 
 const KNOWN = ['Boxes cost $1,200 or 47,99 €, 15% off. Offer until 2027-05-09.', 'https://www.bakery.test/Menu'];
 const check = (over: Partial<Draft>, channel: DraftChannel = 'facebook') =>
@@ -13,6 +14,31 @@ describe('prices and percentages', () => {
 
   test.each(['99$', '99 dollars', 'USD 99', '99 CAD', '10-15%', '$15–99', '$9', '5 %', 'CA$2027'])('%j is a problem', (text) => {
     expect(check({ text })).toHaveLength(1);
+  });
+});
+
+test('every currency the app accepts is caught by its code, before or after the number', () => {
+  const missed = currencies().flatMap((code) => [`${code} 99`, `99 ${code}`].filter((text) => check({ text }).length !== 1));
+  expect(missed).toEqual([]);
+});
+
+test.each(['kr 99', 'kr. 99', '99 KR', '99 ZŁ', '99 Pour Cent', '99 pourcent', '99 por cien', '99 PROZENT', 'ein 99-prozentiger Rabatt'])(
+  '%j is a problem',
+  (text) => expect(check({ text })).toHaveLength(1),
+);
+
+test('codes that are English words leave ordinary text alone', () => {
+  expect(check({ text: 'Try 3 loaves, all 5 kinds, our top 10. 2 pour centuries.' })).toEqual([]);
+});
+
+describe('HTML', () => {
+  test.each(['<img/src=x onerror=alert(1)>', '<img/src=https://a.test/x>', '<svg\nonload=alert(1)>', '<a title="<" href=x>', '<svg:script>', '</p >'])(
+    '%j is a tag',
+    (tag) => expect(check({ body: `Bread ${tag} today` }, 'blog').join('\n')).toContain('HTML tag'),
+  );
+
+  test('a Markdown autolink and a less-than sign are not tags', () => {
+    expect(check({ body: 'See <https://www.bakery.test/Menu>. Baked < 1 hour ago.\n\n> Warm' }, 'blog')).toEqual([]);
   });
 });
 

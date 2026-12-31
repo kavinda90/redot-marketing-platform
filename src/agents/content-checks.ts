@@ -1,4 +1,6 @@
 // The automatic checks on a draft. Pure code. A false alarm costs a rewrite; a miss reaches a human unmarked.
+import { currencies } from '../clients/brief';
+
 export type DraftChannel = 'facebook' | 'instagram' | 'blog' | 'email';
 
 /** The fields of a schema-valid draft. Which of the texts are there depends on the channel. */
@@ -31,7 +33,8 @@ const asRead = (text: string) => flat(text.replace(/[*_~`]/g, '').replace(/[‘�
 
 // The lookbehind starts a match only at the start of a run, which keeps a long run without @ fast.
 const EMAIL = /(?<![^\s@<>()[\]"',;:])[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.\p{L}{2,}/gu;
-const HTML = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>|<!--/gi;
+// A name ended by a space, `/` or `>`, then anything up to `>`. Not <https://…> or <name@host>, which are Markdown links.
+const HTML = /<\/?[a-z](?![^\s/<>]*(?:@|:\/\/))[^\s/<>]*(?=[\s/>])[^>]*>|<!--/gi;
 
 // The label may hold one pair of brackets, and the target pairs of parentheses.
 const LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?[^()]*\)/g;
@@ -90,9 +93,14 @@ function parts(text: string) {
 // The last alternative is a price written without its zero, as in $.99.
 const NUMBER = String.raw`(?:(?:\d{1,3}(?:[ \u00a0\u202f]\d{3}(?!\d))+|\d+)(?:[.,]\d+)*|(?<![\p{L}\p{N}.,])\.\d+)`;
 const RANGE = `${NUMBER}(?:\\s?[-–—]\\s?${NUMBER})?`;
-const CODE = '(?:CAD|USD|EUR|GBP|AUD|NZD|CHF|JPY|CNY|INR|MXN|BRL)';
-const BEFORE = `(?:\\p{Sc}|(?<!\\p{L})${CODE})\\s?`;
-const UNIT = `(?:${CODE}|[Pp]er ?cent|PER ?CENT|[Dd]ollars?|DOLLARS?|[Ee]uros?|EUROS?|[Cc]ents?)(?!\\p{L})`;
+// Codes count only in capitals, so that "all 3", "top 10" and "try 2" are ordinary text. kr and zł are not codes.
+const CODE = `(?:${currencies().join('|')}|[Kk][Rr]|[Zz][Łł])`;
+const BEFORE = `(?:\\p{Sc}|(?<!\\p{L})${CODE}\\.?)\\s?`;
+// English, French, Spanish and German. A space in these stands for any white space.
+const PERCENT = ['per ?cent', 'pour[ -]?cent', 'por ?cien(?:to)?', 'prozent(?:ig(?:em|en|er|es|e)?)?']
+  .map((words) => anyCase(words).replaceAll(' ', '\\s'))
+  .join('|');
+const UNIT = `(?:${CODE}|${PERCENT}|[Dd]ollars?|DOLLARS?|[Ee]uros?|EUROS?|[Cc]ents?)(?!\\p{L})`;
 // A word may be joined by a hyphen, as in "a 15-percent discount".
 const AFTER = `(?:\\s?(?:\\p{Sc}|[%％])|[\\s-]?${UNIT})`;
 const PRICE = new RegExp(`${BEFORE}${RANGE}(?:${AFTER})?|(?<![\\d.,])${RANGE}${AFTER}`, 'gu');
