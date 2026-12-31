@@ -38,6 +38,8 @@ export async function open(part: Part): Promise<PrismaClient> {
     client = new PrismaClient({
       adapter: new Adapter({
         connectionString,
+        // Prisma's adapter drops a time's offset without converting it, so times are right only in UTC.
+        options: '-c TimeZone=UTC',
         connectionTimeoutMillis: TIMEOUT_MS,
         query_timeout: TIMEOUT_MS,
         // For a database that never hears the connection close.

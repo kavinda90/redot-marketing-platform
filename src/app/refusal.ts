@@ -1,6 +1,7 @@
 // The page for a refused plain form post. A route cannot return a React page with its own status, or link to the
 // built stylesheet, so the few values used here are copied from globals.css: change both together.
 const TITLES = {
+  400: 'This request could not be read',
   401: 'You need to sign in',
   403: 'This was not allowed',
   404: 'Client not found',
@@ -26,8 +27,12 @@ a { display: inline-flex; align-items: center; justify-content: center; min-heig
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = (text: string) => text.replace(/[&<>"']/g, (character) => ENTITIES[character]!);
 
-export function refusal(status: keyof typeof TITLES, message: string, back: { href: string; label: string }): Response {
-  const title = TITLES[status];
+export function refusal(
+  status: keyof typeof TITLES,
+  message: string,
+  back: { href: string; label: string },
+  title: string = TITLES[status],
+): Response {
   const html = `<!doctype html>
 <html lang="en">
 <head>

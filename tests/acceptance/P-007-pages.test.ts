@@ -141,6 +141,10 @@ describe('criterion 1: the campaign list on the client page', () => {
     const text = await mainText();
     expect(text).toContain('No plan yet.');
     expect(text).not.toMatch(/your decision|critic.s objections/i);
+    // P-053: a campaign with no plan now offers exactly one button, to an approver and not to a viewer.
+    expect(await buttons()).toEqual(['Start planning']);
+    await visit(planPath(ids), 'viewer');
+    expect(await mainText()).toContain('No plan yet.');
     expect(await buttons()).toEqual([]);
   }, 60_000);
 });
@@ -217,7 +221,8 @@ describe('criterion 4: deciding on the page', () => {
     for (const label of DECIDE) expect(await buttons()).not.toContain(label);
     const text = await mainText();
     if (note) expect(text).toContain(note);
-    if (words === 'Sent back by') expect(text).toContain('The next version does not start by itself yet.');
+    // P-053 replaced the sentence that said the next version does not start by itself yet.
+    if (words === 'Sent back by') expect(text).toContain('The next version starts when an approver or owner asks for it.');
     if (words === 'Rejected by') expect(text).toContain('This campaign has ended.');
     // The same after a fresh load.
     await visit(planPath(p), role);
