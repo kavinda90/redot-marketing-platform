@@ -120,3 +120,16 @@ describe('criterion 3: a price whose unknown number is written in a short form',
     expect(check(body, ['A box is $12.']).join('\n')).toContain(number);
   });
 });
+
+// Swiss notation groups thousands with an apostrophe. CHF is a currency the platform accepts.
+describe('criterion 3: a price with an apostrophe between the thousands', () => {
+  test.each(["CHF 1'999", 'CHF 1’999'])('criterion 3: the unknown price is named although 1 is known: %s', (price) => {
+    expect(check(`A box is ${price} today`, ["Box 1 costs CHF 1'299."]).join('\n')).toContain('999');
+  });
+});
+
+describe('criterion 3: a price with the currency written as a word', () => {
+  test.each(['99 francs', '99 Franken', '99 pesos'])('criterion 3: the unknown price is named: %s', (price) => {
+    expect(check(`A box is ${price} today`, ['Bread.']).join('\n')).toContain('99');
+  });
+});
