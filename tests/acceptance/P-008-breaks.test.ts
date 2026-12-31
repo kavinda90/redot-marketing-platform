@@ -79,3 +79,18 @@ describe('criterion 3: HTML tags', () => {
     },
   );
 });
+
+describe('criterion 3: both ends of a percentage range written in words', () => {
+  test.each(['Save 10 to 50% today', 'Save between 10 and 50% today'])('criterion 3: the unknown lower number is named: %j', (body) => {
+    expect(check(body, ['Save up to 50% on bread.']).join('\n')).toContain('10');
+  });
+});
+
+describe('criterion 3: a price after the target of a Markdown link', () => {
+  test.each([
+    '[Order](https://bakery.test "Now $99")', // a title, shown on hover
+    '[Order](https://bakery.test now only $99)', // not a link, so all of it is shown
+  ])('criterion 3: the unknown price is named: %j', (body) => {
+    expect(check(body, ['Bread. https://bakery.test']).join('\n')).toContain('99');
+  });
+});
