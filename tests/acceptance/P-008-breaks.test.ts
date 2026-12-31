@@ -94,3 +94,29 @@ describe('criterion 3: a price after the target of a Markdown link', () => {
     expect(check(body, ['Bread. https://bakery.test']).join('\n')).toContain('99');
   });
 });
+
+// Writers and past posts use typographic punctuation. It is not part of the address it touches.
+describe('criterion 3: a known address next to typographic punctuation', () => {
+  const url = 'https://bakery.test/menu';
+
+  test.each([`Order at “${url}” today`, `Order at ${url}… today`, `Order at ${url}—today`, `See ${url}’s list`, `« Voir ${url}» ici`])(
+    'criterion 3: it is accepted in the draft: %j',
+    (body) => {
+      expect(check(body, [url])).toEqual([]);
+    },
+  );
+
+  test('criterion 3: it is accepted when the past post puts curly quotes around it', () => {
+    expect(check(`Order at ${url} today`, [`Our page: “${url}”`])).toEqual([]);
+  });
+});
+
+describe('criterion 3: a price whose unknown number is written in a short form', () => {
+  test.each([
+    ['Only 99,- € today', '99'], // German and Austrian price notation
+    ['Win $12k today', '12'], // 12,000, though $12 is known
+    ['Win $12 million today', '12'],
+  ])('criterion 3: it is named: %j', (body, number) => {
+    expect(check(body, ['A box is $12.']).join('\n')).toContain(number);
+  });
+});
