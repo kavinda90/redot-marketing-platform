@@ -37,8 +37,8 @@ const EMAIL = /(?<![^\s@<>()[\]"',;:])[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.\
 const HTML = /<\/?[a-z](?![^\s/<>]*(?:@|:\/\/))[^\s/<>]*(?=[\s/>])[^>]*>|<!--/gi;
 
 // The label may hold one pair of brackets, and the target pairs of parentheses.
-const LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?[^()]*\)/g;
-const DEFINITION = /^ {0,3}\[([^\]]+)\]:[ \t]*<?((?:https?:|www\.)[^\s>]*)>?.*$/gim;
+const LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))*)>?([^()]*)\)/g;
+const DEFINITION = /^ {0,3}\[([^\]]+)\]:[ \t]*<?((?:https?:|www\.)[^\s>]*)>?(.*)$/gim;
 const anyCase = (pattern: string) => pattern.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
 const HOST = String.raw`(?<![\p{L}\p{M}\p{N}@.-])(?:[\p{L}\p{M}\p{N}-]+\.)+`;
 // Any two-letter country ending, but not a capitalised one: "today.We" is a missing space.
@@ -67,19 +67,25 @@ function address(found: string) {
 function parts(text: string) {
   const labels = new Set<string>();
   const targets: string[] = [];
-  let rest = text.replace(DEFINITION, (_all, label: string, target: string) => {
+  // What follows a target: a title, shown on hover, or plain words if this is no link after all.
+  const after: string[] = [];
+  let rest = text.replace(DEFINITION, (_all, label: string, target: string, tail: string) => {
     labels.add(flat(label));
     targets.push(target);
+    after.push(tail);
     return '';
   });
-  rest = rest.replace(LINK, (_all, label: string, target: string) => {
+  rest = rest.replace(LINK, (_all, label: string, target: string, tail: string) => {
     targets.push(target);
+    after.push(tail);
     return label;
   });
   // A reference link: [label][reference] or [reference].
   rest = rest.replace(/\[([^[\]]*)\](?:\[([^[\]]*)\])?/g, (all, label: string, reference?: string) =>
     labels.has(flat(reference || label)) ? label : all,
   );
+  // At the end, so that it is checked without splitting the sentence around its link.
+  rest = [rest, ...after.filter((tail) => tail.trim())].join('\n|\n');
   const plain = rest.replace(EMAIL, ' ');
   const addresses = [...targets.filter((t) => !t.startsWith('mailto:')), ...(plain.match(ADDRESS) ?? [])];
   return {
@@ -103,7 +109,13 @@ const PERCENT = ['per ?cent', 'pour[ -]?cent', 'por ?cien(?:to)?', 'prozent(?:ig
 const UNIT = `(?:${CODE}|${PERCENT}|[Dd]ollars?|DOLLARS?|[Ee]uros?|EUROS?|[Cc]ents?)(?!\\p{L})`;
 // A word may be joined by a hyphen, as in "a 15-percent discount".
 const AFTER = `(?:\\s?(?:\\p{Sc}|[%％])|[\\s-]?${UNIT})`;
-const PRICE = new RegExp(`${BEFORE}${RANGE}(?:${AFTER})?|(?<![\\d.,])${RANGE}${AFTER}`, 'gu');
+// The lower end of a range in words, as in "10 to 50%". "and" joins two numbers only after "between".
+const words = (pattern: string) => anyCase(pattern).replaceAll(' ', '\\s+');
+const TO = `(?:${words('to|up to|or|a|ou|o|bis|oder')}|[àÀ])`;
+const BETWEEN = `(?<=(?<!\\p{L})(?:${words('between|entre|zwischen')})\\s+)`;
+const AND = `(?:${words('and|et|y|und')})`;
+const LOWER = `(?:${NUMBER}\\s+${TO}|${BETWEEN}${NUMBER}\\s+${AND})\\s+`;
+const PRICE = new RegExp(`${BEFORE}${RANGE}(?:${AFTER})?|(?<![\\d.,])(?:${LOWER})?${RANGE}${AFTER}`, 'gu');
 const NUMBERS = new RegExp(NUMBER, 'g');
 
 /** The number a text such as 1,200.50 or 47,99 stands for. */

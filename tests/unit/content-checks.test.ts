@@ -85,3 +85,25 @@ test('a known address with non-English letters is accepted, also with decomposed
     expect(draftProblems('blog', { body: `Visit ${host} today`, facts: [], needs_from_client: [] }, [`https://${host}`], [])).toEqual([]);
   }
 });
+
+describe('ranges in words and text after a link target', () => {
+  const check = (body: string, claims: string[] = []) =>
+    draftProblems('blog', { body, facts: [], needs_from_client: [] }, ['Up to 50%. https://bakery.test'], claims).join('\n');
+
+  test.each(['10 à 50 %', 'de 10 a 50%', 'entre 10 et 50 %', 'zwischen 10 und 50 Prozent', '10 bis 50 Prozent'])(
+    'names the lower number: %s',
+    (range) => expect(check(range)).toContain('10'),
+  );
+
+  test('"and" alone does not make a range', () => {
+    expect(check('Buy 2 and 50% is yours')).toBe('');
+  });
+
+  test('checks the title of a reference link', () => {
+    expect(check('[Order][1]\n\n[1]: https://bakery.test "Now $99"')).toContain('99');
+  });
+
+  test('a link title does not split a banned claim', () => {
+    expect(check('Our bread [cures](https://bakery.test "Order") anything.', ['cures anything'])).toContain('cures anything');
+  });
+});
