@@ -110,7 +110,8 @@ const SCALE =
   `(?:(?:${SCALES.map((s) => s.short).join('|')})(?![\\p{L}\\p{N}²³])` +
   `|[\\s-]?(?:${SCALES.map((s) => s.long).join('|')})(?!\\p{L}))`;
 // The second alternative is a price written without its zero, as in $.99. ",-" stands for no cents.
-const DIGITS = String.raw`(?:(?:\d{1,3}(?:[ \u00a0\u202f]\d{3}(?!\d))+|\d+)(?:[.,]\d+)*|(?<![\p{L}\p{N}.,])\.\d+)`;
+// Thousands may be grouped by a space or by an apostrophe, straight or curly, as in CHF 1'999.
+const DIGITS = String.raw`(?:(?:\d{1,3}(?:(?:[ \u00a0\u202f]\d{3}(?!\d))+|(?:['‘’ʼ]\d{3}(?!\d))+)|\d+)(?:[.,]\d+)*|(?<![\p{L}\p{N}.,])\.\d+)`;
 const NUMBER = String.raw`${DIGITS}(?:[.,][-–—]+(?![\p{L}\p{N}]))?(?:${SCALE})?`;
 const RANGE = `${NUMBER}(?:\\s?[-–—]\\s?${NUMBER})?`;
 // Codes count only in capitals, so that "all 3", "top 10" and "try 2" are ordinary text. kr and zł are not codes.
@@ -120,7 +121,13 @@ const BEFORE = `(?:\\p{Sc}|(?<!\\p{L})${CODE}\\.?)\\s?`;
 const PERCENT = ['per ?cent', 'pour[ -]?cent', 'por ?cien(?:to)?', 'prozent(?:ig(?:em|en|er|es|e)?)?']
   .map((words) => anyCase(words).replaceAll(' ', '\\s'))
   .join('|');
-const UNIT = `(?:${CODE}|${PERCENT}|[Dd]ollars?|DOLLARS?|[Ee]uros?|EUROS?|[Cc]ents?)(?!\\p{L})`;
+// Common words for money, in any case. Not "won", "real" or a bare "pound", which is mostly a weight.
+const MONEY = anyOf([
+  ...['dollars?', 'euros?', 'cents?', 'pounds? sterling', 'pence', 'francs?', 'franken', 'pesos?', 'yen', 'yuan', 'rupees?'],
+  ...['rupiah', 'kron(?:a|or|e|er|ur)', 'crowns?', 'z[łŁ]ot(?:y|ys|ych|e)', 'rand', 'reais', 'reales', 'r(?:ou|u)bles?'],
+  ...['liras?', 'dirhams?', 'dinars?', 'riyals?', 'shekels?', 'baht', 'ringgit', 'forints?', 'korunas?'],
+]).replaceAll(' ', '\\s');
+const UNIT = `(?:${CODE}|${PERCENT}|${MONEY})(?!\\p{L})`;
 // A word may be joined by a hyphen, as in "a 15-percent discount".
 // "de" and "d'" as in "12 millions d'euros".
 const AFTER = `(?:\\s?(?:\\p{Sc}|[%％])|[\\s-]?(?:de\\s+|d['’])?${UNIT})`;
@@ -141,7 +148,7 @@ function amount(written: string): number {
     const times = amount(written.slice(0, -scale.length).replace(/[\s-]+$/, ''));
     return Math.round(times * factor * 100) / 100;
   }
-  const digits = written.replace(/\s/g, '');
+  const digits = written.replace(/[\s'‘’ʼ]/g, '');
   // Before ",-" there are no cents, so every dot or comma groups thousands.
   if (/[-–—]$/.test(digits)) return Number(digits.replace(/\D/g, ''));
   const dot = digits.lastIndexOf('.');

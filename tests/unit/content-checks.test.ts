@@ -128,3 +128,13 @@ describe('numbers in short forms and addresses next to punctuation', () => {
     expect(problems(`Win ${price}`, 'A box is $12.').join()).toContain('12');
   });
 });
+
+test.each(["CHF 1'999", '1’999 Franken', '€1‘999.50', '99 FRANCS', '99 złotych', '99 kronor', '99 rupees', '99 pounds sterling'])(
+  'names the unknown price %s',
+  (price) => expect(check({ text: `A box is ${price} today` })).toHaveLength(1),
+);
+
+test('a price grouped with apostrophes is the same number however it is grouped', () => {
+  const known = ["A box costs CHF 1'999."];
+  expect(draftProblems('facebook', { text: 'Only 1’999 francs, or CHF 1999', facts: [], needs_from_client: [] }, known, [])).toEqual([]);
+});
