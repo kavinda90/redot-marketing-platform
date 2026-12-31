@@ -114,8 +114,16 @@ const SCALE =
 const DIGITS = String.raw`(?:(?:\d{1,3}(?:(?:[ \u00a0\u202f]\d{3}(?!\d))+|(?:['‘’ʼ]\d{3}(?!\d))+)|\d+)(?:[.,]\d+)*|(?<![\p{L}\p{N}.,])\.\d+)`;
 const NUMBER = String.raw`${DIGITS}(?:[.,][-–—]+(?![\p{L}\p{N}]))?(?:${SCALE})?`;
 const RANGE = `${NUMBER}(?:\\s?[-–—]\\s?${NUMBER})?`;
-// Codes count only in capitals, so that "all 3", "top 10" and "try 2" are ordinary text. kr and zł are not codes.
-const CODE = `(?:${currencies().join('|')}|[Kk][Rr]|[Zz][Łł])`;
+// Written signs that are not codes. R is the rand only directly before a number, and Fr also means Friday in German.
+const SIGNS = String.raw`[Kk][Rr]|[Zz][Łł]|[Kk][Čč]|Rs|RS|RM|Fr|R(?=\.?\s?\d)`;
+// Codes count only in capitals, so that "all 3", "top 10" and "try 2" are ordinary text.
+const CODE = `(?:${currencies().join('|')}|${SIGNS})`;
+// After a number, as in "99 usd", a code counts in lower case too, unless it is also a common word.
+const WORD_CODES = ['ALL', 'BAM', 'BOB', 'CUP', 'GEL', 'MAD', 'MOP', 'PEN', 'RON', 'SOS', 'TOP', 'TRY'];
+const LOWER_CODE = currencies()
+  .filter((code) => !WORD_CODES.includes(code))
+  .join('|')
+  .toLowerCase();
 const BEFORE = `(?:\\p{Sc}|(?<!\\p{L})${CODE}\\.?)\\s?`;
 // English, French, Spanish and German. A space in these stands for any white space.
 const PERCENT = ['per ?cent', 'pour[ -]?cent', 'por ?cien(?:to)?', 'prozent(?:ig(?:em|en|er|es|e)?)?']
@@ -125,19 +133,23 @@ const PERCENT = ['per ?cent', 'pour[ -]?cent', 'por ?cien(?:to)?', 'prozent(?:ig
 const MONEY = anyOf([
   ...['dollars?', 'euros?', 'cents?', 'pounds? sterling', 'pence', 'francs?', 'franken', 'pesos?', 'yen', 'yuan', 'rupees?'],
   ...['rupiah', 'kron(?:a|or|e|er|ur)', 'crowns?', 'z[łŁ]ot(?:y|ys|ych|e)', 'rand', 'reais', 'reales', 'r(?:ou|u)bles?'],
-  ...['liras?', 'dirhams?', 'dinars?', 'riyals?', 'shekels?', 'baht', 'ringgit', 'forints?', 'korunas?'],
+  ...['liras?', 'lei', 'dirhams?', 'dinars?', 'riyals?', 'shekels?', 'baht', 'ringgit', 'forints?', 'korunas?'],
 ]).replaceAll(' ', '\\s');
-const UNIT = `(?:${CODE}|${PERCENT}|${MONEY})(?!\\p{L})`;
+const UNIT = `(?:${CODE}|${LOWER_CODE}|${PERCENT}|${MONEY})(?!\\p{L})`;
 // A word may be joined by a hyphen, as in "a 15-percent discount".
 // "de" and "d'" as in "12 millions d'euros".
 const AFTER = `(?:\\s?(?:\\p{Sc}|[%％])|[\\s-]?(?:de\\s+|d['’])?${UNIT})`;
-// The lower end of a range in words, as in "10 to 50%". "and" joins two numbers only after "between".
+// The ends of a range in words, as in "10 to 50%" or "$47 to 99". "and" joins two numbers only after "between".
 const words = (pattern: string) => anyCase(pattern).replaceAll(' ', '\\s+');
 const TO = `(?:${words('to|up to|or|a|ou|o|bis|oder')}|[àÀ])`;
-const BETWEEN = `(?<=(?<!\\p{L})(?:${words('between|entre|zwischen')})\\s+)`;
+const FIRST = `(?<!\\p{L})(?:${words('between|entre|zwischen')})\\s+`;
+const BETWEEN = `(?<=${FIRST})`;
 const AND = `(?:${words('and|et|y|und')})`;
 const LOWER = `(?:${NUMBER}\\s+${TO}|${BETWEEN}${NUMBER}\\s+${AND})\\s+`;
-const PRICE = new RegExp(`${BEFORE}${RANGE}(?:${AFTER})?|(?<![\\d.,])(?:${LOWER})?${RANGE}${AFTER}`, 'gu');
+// The upper end after a sign, as in "between $47 and 99". One with its own sign is a price by itself.
+const UPPER = `(?:\\s+${TO}|(?<=${FIRST}${BEFORE}${RANGE})\\s+${AND})\\s+${RANGE}(?![\\p{L}\\p{N}])`;
+const START = `(?<![\\d.,])(?:${LOWER})?`;
+const PRICE = new RegExp(`(?:${START})?${BEFORE}${RANGE}(?:${UPPER})?(?:${AFTER})?|${START}${RANGE}${AFTER}`, 'gu');
 const NUMBERS = new RegExp(NUMBER, 'gu');
 
 /** The number a text such as 1,200.50 or 47,99 stands for. */

@@ -138,3 +138,26 @@ test('a price grouped with apostrophes is the same number however it is grouped'
   const known = ["A box costs CHF 1'999."];
   expect(draftProblems('facebook', { text: 'Only 1’999 francs, or CHF 1999', facts: [], needs_from_client: [] }, known, [])).toEqual([]);
 });
+
+test.each(['Rs. 99', 'Rs 99', 'Rs 1,999/-', 'RS 99', 'RM99', 'R99', 'R 99', '99 Kč', '99 lei', 'Fr. 99', '99 Fr.', '99 usd', '99 lkr'])(
+  'names the unknown price in the local form %s',
+  (price) => expect(check({ text: `A box is ${price} today` })).toHaveLength(1),
+);
+
+test('lower-case codes that are words, and R or Fr away from a number, are ordinary text', () => {
+  expect(check({ text: 'Add 2 cup of flour, 1 mop, 3 pen. R and D, Fr and Sa, ER 24.' })).toEqual([]);
+});
+
+describe('price ranges in words', () => {
+  const problems = (text: string, known: string) =>
+    draftProblems('facebook', { text, facts: [], needs_from_client: [] }, [known], []);
+
+  test.each(['$47 to 99', 'between $47 and 99', 'from 99 to $120', 'CHF 47 bis 99', 'zwischen € 47 und 99', '$47 up to 99 dollars'])(
+    'names the unknown end of %s',
+    (text) => expect(problems(text, 'Boxes are $47 or $120.').join()).toContain('99'),
+  );
+
+  test.each(['$47 to $120', 'between $47 and 120', '$47 and 2 loaves', '$47 to 2nd Street'])('accepts %s', (text) => {
+    expect(problems(text, 'Boxes are $47 or $120.')).toEqual([]);
+  });
+});
