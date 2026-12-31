@@ -107,3 +107,24 @@ describe('ranges in words and text after a link target', () => {
     expect(check('Our bread [cures](https://bakery.test "Order") anything.', ['cures anything'])).toContain('cures anything');
   });
 });
+
+describe('numbers in short forms and addresses next to punctuation', () => {
+  const problems = (body: string, known: string) =>
+    draftProblems('blog', { body, facts: [], needs_from_client: [] }, [known], []);
+
+  test.each([
+    ['Win $12k today', 'The prize is $12,000.'],
+    ['Win $12,000 today', 'The prize is $12k.'],
+    ['Win €1.2 million today', 'The prize is 1.2 Mio €.'],
+    ['Only 1.299,- € today', 'It costs 1299 €.'],
+    ['It costs $5. Walk 5km.', 'A 5 km walk, $5.'],
+    ['See https://bakery.test/menu–today', 'https://bakery.test/menu'],
+    ['See bakery.test/menu„ now', 'https://bakery.test/menu'],
+  ])('accepts %j when known is %j', (body, known) => {
+    expect(problems(body, known)).toEqual([]);
+  });
+
+  test.each(['12 Mio €', '€12bn', '12 thousand dollars', '12 millones de euros'])('names the unknown %s', (price) => {
+    expect(problems(`Win ${price}`, 'A box is $12.').join()).toContain('12');
+  });
+});

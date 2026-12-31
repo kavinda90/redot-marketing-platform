@@ -43,10 +43,12 @@ const anyCase = (pattern: string) => pattern.replace(/[a-z]/g, (c) => `[${c}${c.
 const HOST = String.raw`(?<![\p{L}\p{M}\p{N}@.-])(?:[\p{L}\p{M}\p{N}-]+\.)+`;
 // Any two-letter country ending, but not a capitalised one: "today.We" is a missing space.
 const ENDING = `(?:${anyCase('com|net|org|shop|store|info|biz|app|dev|online|site|xyz|link|page|blog|club|cafe|bakery')}|[a-z]{2}|[A-Z]{2})`;
-const PATH = String.raw`\/[^\s<>"'\x60[\]]*`;
+// Typographic quotes (’ too), dashes and the ellipsis touch an address but are no part of it.
+const IN_ADDRESS = String.raw`[^\s<>"'\x60[\]\p{Pi}\p{Pf}‚„…–—]`;
+const PATH = String.raw`\/${IN_ADDRESS}*`;
 // With a scheme or `www.`; a bare host with a known ending; or a bare host with any ending and a path.
 const ADDRESS = new RegExp(
-  String.raw`(?:${anyCase('https?')}:\/\/|${anyCase('www')}\.)[^\s<>"'\x60[\]]+` +
+  String.raw`(?:${anyCase('https?')}:\/\/|${anyCase('www')}\.)${IN_ADDRESS}+` +
     String.raw`|${HOST}${ENDING}(?![\p{L}\p{M}\p{N}-])(?:${PATH})?|${HOST}\p{L}{2,}${PATH}`,
   'gu',
 );
@@ -96,8 +98,20 @@ function parts(text: string) {
   };
 }
 
-// The last alternative is a price written without its zero, as in $.99.
-const NUMBER = String.raw`(?:(?:\d{1,3}(?:[ \u00a0\u202f]\d{3}(?!\d))+|\d+)(?:[.,]\d+)*|(?<![\p{L}\p{N}.,])\.\d+)`;
+const anyOf = (patterns: string[]) => patterns.map(anyCase).join('|');
+// A short form or word after a number, as in $12k or 12 million, and what it multiplies by.
+const SCALES = [
+  { short: 'k|K', long: anyOf(['thousand', 'tausend', 'mille', 'mil']), factor: 1e3 },
+  { short: 'm|M', long: anyOf(['millions?', 'millionen', 'millón', 'millones', 'mio']), factor: 1e6 },
+  { short: 'bn', long: anyOf(['billions?', 'milliards?', 'milliarden?', 'mrd']), factor: 1e9 },
+];
+// A short form is attached to its number, so that "5 m" and "5km" stay as they are.
+const SCALE =
+  `(?:(?:${SCALES.map((s) => s.short).join('|')})(?![\\p{L}\\p{N}²³])` +
+  `|[\\s-]?(?:${SCALES.map((s) => s.long).join('|')})(?!\\p{L}))`;
+// The second alternative is a price written without its zero, as in $.99. ",-" stands for no cents.
+const DIGITS = String.raw`(?:(?:\d{1,3}(?:[ \u00a0\u202f]\d{3}(?!\d))+|\d+)(?:[.,]\d+)*|(?<![\p{L}\p{N}.,])\.\d+)`;
+const NUMBER = String.raw`${DIGITS}(?:[.,][-–—]+(?![\p{L}\p{N}]))?(?:${SCALE})?`;
 const RANGE = `${NUMBER}(?:\\s?[-–—]\\s?${NUMBER})?`;
 // Codes count only in capitals, so that "all 3", "top 10" and "try 2" are ordinary text. kr and zł are not codes.
 const CODE = `(?:${currencies().join('|')}|[Kk][Rr]|[Zz][Łł])`;
@@ -108,7 +122,8 @@ const PERCENT = ['per ?cent', 'pour[ -]?cent', 'por ?cien(?:to)?', 'prozent(?:ig
   .join('|');
 const UNIT = `(?:${CODE}|${PERCENT}|[Dd]ollars?|DOLLARS?|[Ee]uros?|EUROS?|[Cc]ents?)(?!\\p{L})`;
 // A word may be joined by a hyphen, as in "a 15-percent discount".
-const AFTER = `(?:\\s?(?:\\p{Sc}|[%％])|[\\s-]?${UNIT})`;
+// "de" and "d'" as in "12 millions d'euros".
+const AFTER = `(?:\\s?(?:\\p{Sc}|[%％])|[\\s-]?(?:de\\s+|d['’])?${UNIT})`;
 // The lower end of a range in words, as in "10 to 50%". "and" joins two numbers only after "between".
 const words = (pattern: string) => anyCase(pattern).replaceAll(' ', '\\s+');
 const TO = `(?:${words('to|up to|or|a|ou|o|bis|oder')}|[àÀ])`;
@@ -116,11 +131,19 @@ const BETWEEN = `(?<=(?<!\\p{L})(?:${words('between|entre|zwischen')})\\s+)`;
 const AND = `(?:${words('and|et|y|und')})`;
 const LOWER = `(?:${NUMBER}\\s+${TO}|${BETWEEN}${NUMBER}\\s+${AND})\\s+`;
 const PRICE = new RegExp(`${BEFORE}${RANGE}(?:${AFTER})?|(?<![\\d.,])(?:${LOWER})?${RANGE}${AFTER}`, 'gu');
-const NUMBERS = new RegExp(NUMBER, 'g');
+const NUMBERS = new RegExp(NUMBER, 'gu');
 
 /** The number a text such as 1,200.50 or 47,99 stands for. */
-function amount(written: string) {
+function amount(written: string): number {
+  const scale = /\p{L}+$/u.exec(written)?.[0];
+  if (scale) {
+    const { factor } = SCALES.find((s) => new RegExp(`^(?:${s.short}|${s.long})$`, 'u').test(scale))!;
+    const times = amount(written.slice(0, -scale.length).replace(/[\s-]+$/, ''));
+    return Math.round(times * factor * 100) / 100;
+  }
   const digits = written.replace(/\s/g, '');
+  // Before ",-" there are no cents, so every dot or comma groups thousands.
+  if (/[-–—]$/.test(digits)) return Number(digits.replace(/\D/g, ''));
   const dot = digits.lastIndexOf('.');
   const comma = digits.lastIndexOf(',');
   if (comma > dot && !(dot === -1 && /,\d{3}$/.test(digits))) {
@@ -132,7 +155,10 @@ function amount(written: string) {
 
 /** Every number in a text. Digits split by spaces count both together and apart, and dates do not count. */
 const numbersIn = (text: string) =>
-  (text.replace(/\d{4}-\d{2}-\d{2}/g, ' ').match(NUMBERS) ?? []).flatMap((n) => [n, ...n.split(/\s/)]).map(amount);
+  (text.replace(/\d{4}-\d{2}-\d{2}/g, ' ').match(NUMBERS) ?? []).flatMap((n) =>
+    // With a scale, the digits alone are a different number.
+    (/\p{L}$/u.test(n) ? [n] : [n, ...n.split(/\s/)]).map(amount),
+  );
 
 /** What is wrong with the draft, one message for each broken rule and text. `known` is what the writer was told. */
 export function draftProblems(channel: DraftChannel, draft: Draft, known: string[], bannedClaims: string[]): string[] {
