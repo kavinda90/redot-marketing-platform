@@ -89,7 +89,7 @@ function limitsFor(
   };
 }
 
-const withoutEmails = (value: unknown): unknown =>
+export const withoutEmails = (value: unknown): unknown =>
   JSON.parse(JSON.stringify(value, (_key, v: unknown) => (typeof v === 'string' ? hideEmails(v) : v)));
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
