@@ -199,6 +199,29 @@ do $$ begin
     = '{"by":"00000000-0000-0000-0000-000000000001"}';
 end $$;
 
+-- A request for planning is audited once, for an active owner or approver and the client's own campaign.
+do $$
+declare
+  a uuid := '00000000-0000-0000-0000-00000000000a';
+  c uuid := '00000000-0000-0000-0000-0000000000c1';
+  owner_id uuid := '00000000-0000-0000-0000-000000000001';
+  request uuid := '00000000-0000-0000-0000-0000000000e1';
+begin
+  assert not planning_requested(a, c, '00000000-0000-0000-0000-000000000002', request), 'a viewer asked';
+  assert not planning_requested(a, c, '00000000-0000-0000-0000-000000000003', request), 'an inactive owner asked';
+  assert planning_requested(a, c, owner_id, request);
+  assert planning_requested(a, c, owner_id, request);
+  assert (select count(*) = 1 and bool_and(client_id = a and subject = c
+      and detail = jsonb_build_object('by', owner_id, 'request', request))
+    from audit_log where event = 'campaign.planning_requested'), 'one row for one request';
+  assert has_function_privilege('rmp_web', 'public.planning_requested(uuid, uuid, uuid, uuid)', 'execute');
+  assert not has_function_privilege('rmp_agent', 'public.planning_requested(uuid, uuid, uuid, uuid)', 'execute');
+  assert not has_function_privilege('rmp_executor', 'public.planning_requested(uuid, uuid, uuid, uuid)', 'execute');
+  assert not has_function_privilege('rmp_queue', 'public.planning_requested(uuid, uuid, uuid, uuid)', 'execute');
+end $$;
+select pg_temp.must_fail($$select planning_requested('00000000-0000-0000-0000-00000000000b',
+  '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000001', gen_random_uuid())$$, 'no such campaign');
+
 -- Agents can propose and draft, and nothing more.
 do $$ begin
   execute format('grant usage on schema %s to rmp_agent, rmp_executor, rmp_queue', pg_my_temp_schema()::regnamespace);

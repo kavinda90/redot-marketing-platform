@@ -9,6 +9,7 @@ import { readClient } from '../../../clients/save';
 import { intakeStatus } from '../../../intake-queue';
 import { Panel, Progress } from '../../parts';
 import { Shell } from '../../shell';
+import { StartPlanning } from '../../start-planning';
 import { Question, Rejected } from '../fields';
 import { sectionOf, sections } from '../sections';
 import { Confirm } from './confirm';
@@ -42,6 +43,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const canAct = person.role !== 'viewer';
   const unconfirmed = client.version !== undefined && !client.confirmed;
   const ready = unconfirmed && isComplete(client.brief);
+  const startable =
+    canAct &&
+    client.confirmed &&
+    isComplete(client.brief) &&
+    !campaigns.some((campaign) => campaign.briefId === client.briefId && campaign.status !== 'done');
   // One row for a list, however many of its items are wrong.
   const rejected = client.version ? [...new Set(invalidAnswers(client.brief).map((path) => path.replace(/\.\d+$/, '')))] : [];
   return (
@@ -95,7 +101,8 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               <p>{`Version ${client.version} was confirmed by ${client.confirmedBy} on ${when(client.confirmedAt, client.timezone)}.`}</p>
             )}
           </Panel>
-          <Panel title="Campaigns">
+          <Panel title="Campaigns" todo={startable}>
+            {startable && <StartPlanning action={`/api/clients/${id}/campaigns`} label="Start planning" />}
             {campaigns.length === 0 && <p>No campaigns yet.</p>}
             <ul className="rows">
               {campaigns.map((campaign) => (

@@ -1,11 +1,13 @@
 import { existsSync } from 'node:fs';
 import { PgBoss } from 'pg-boss';
 import { runIntake } from '../agents/intake';
+import { PLANNING_AGENTS, runPlanning } from '../agents/planning';
 import { agentProblem, configuredModel } from '../agents/providers';
 import { readWebsite } from '../clients/website';
 import { db, open } from '../db';
 import { HEARTBEAT_QUEUE } from '../heartbeat';
 import { INTAKE_OPTIONS, INTAKE_QUEUE } from '../intake-queue';
+import { PLANNING_OPTIONS, PLANNING_QUEUE } from '../planning-queue';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -44,6 +46,17 @@ try {
       // pg-boss saves a thrown error with the job, and a database error can quote client data.
       console.error('intake: the job failed');
       throw new Error('intake failed');
+    }
+  });
+  await boss.createQueue(PLANNING_QUEUE, PLANNING_OPTIONS);
+  await boss.work<{ clientId: string; campaignId: string }>(PLANNING_QUEUE, async ([job]) => {
+    try {
+      const problem = PLANNING_AGENTS.map((agent) => agentProblem(agent)).find(Boolean);
+      return await runPlanning({ db: await db('agent'), model, problem }, job!.data);
+    } catch {
+      // As for intake: a thrown database error can quote client data.
+      console.error('planning: the job failed');
+      throw new Error('planning failed');
     }
   });
   console.log('Worker started.');
